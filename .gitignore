@@ -221,3 +221,7 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Spikes: secretos y código de terceros clonado (nunca commitear)
+spikes/**/.secrets/
+spikes/carelink/upstream/
