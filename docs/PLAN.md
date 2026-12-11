@@ -14,7 +14,7 @@ Un **servidor MCP remoto** (con OAuth) que conecta los datos de la MiniMed 780G 
 **Componentes:**
 - `apps/mcp`: Next.js mínimo. Contiene el endpoint MCP, el login (magic link), la pantalla de consentimiento OAuth y "Conexiones activas". **No tiene dashboard ni chat.**
 - `apps/worker`: Python. Hace la ingesta desde CareLink.
-- `packages/analytics`: TypeScript. Es la única implementación de las métricas.
+- `packages/analytics`: TypeScript. Calcula solo las métricas que CareLink no entrega (ADR-0015).
 
 **No objetivos:**
 - Web con dashboard o chat propio.
@@ -57,7 +57,7 @@ Un **servidor MCP remoto** (con OAuth) que conecta los datos de la MiniMed 780G 
 | **`mcp-handler` 2.5:** Streamable HTTP, sin Redis; incluye `withMcpAuth` y `protectedResourceHandler`. | ✅ [README](https://unpkg.com/mcp-handler@latest/README.md) |
 | **Claude.ai:** los conectores custom aceptan CIMD, DCR o client ID propio. **El plan Free permite solo 1 conector custom.** | ✅ [docs](https://claude.com/docs/connectors/custom/remote-mcp) |
 | **Claude Duet:** salió de preview el 10-dic-2026, en Pro, Max, Ultra y Team. **Chile está en la lista de países.** Revisa las apps conectadas "cada algunas horas" y hace un brief matutino y rutinas. **No tiene API de push ni webhooks.** | ✅ [blog](https://claude.com/blog/claude-duet), [ayuda](https://support.claude.com/en/articles/17631495-get-started-with-claude-duet) |
-| Que Duet use **conectores custom** (URL MCP propia). La ayuda dice que "los conectores que configuraste en Claude están ahí". | ⚠️ por probar en la Etapa 0 |
+| Que Duet use **conectores custom** (URL MCP propia). | ✅ probado en la Etapa 0 con un MCP propio del usuario ([spike](spikes/0001-duet.md)) |
 | Ley 21.719, vigente desde 01-12-2026: los datos de salud son sensibles. | ⚠️ revisar antes de la beta |
 
 ### Límites de Hobby y Free que condicionan el diseño
@@ -83,6 +83,7 @@ Un **servidor MCP remoto** (con OAuth) que conecta los datos de la MiniMed 780G 
 | 12 | **Alcance: solo MCP**, con una mini web solo para auth | [0012](adr/0012-alcance-solo-mcp.md) |
 | 13 | **Tools de escritura solo para anotaciones** (nunca la bomba) | [0013](adr/0013-anotaciones-escritura.md) |
 | 14 | **Proactividad vía Claude Duet** con `get_highlights` | [0014](adr/0014-proactividad-duet.md) |
+| 15 | **Métricas de CareLink cuando existan**; calcular solo lo que falta | [0015](adr/0015-metricas-de-carelink.md) |
 
 ## 4. Arquitectura
 
@@ -181,7 +182,8 @@ Tamaños: S ≈ 1 sesión · M ≈ 2-3 sesiones · L ≈ 4+ sesiones.
 - **Objetivo:** agregar el conector en Claude con un clic y preguntar "¿cómo estuvo mi glucosa ayer?".
 - **Entregables:**
   - **`packages/analytics`**, con tests y datos sintéticos:
-    - TIR, TBR y TAR, promedio, GMI, CV y frescura.
+    - Para las últimas 24 h, TIR, promedio, % bajo y % alto vienen de CareLink (ADR-0015).
+    - Para ventanas de varios días: TIR, TBR y TAR, promedio, GMI, CV y frescura.
     - Eventos hipo e hiper.
     - Comparación de periodos.
     - Stats propias de la 780G, según los campos que confirme el spike.

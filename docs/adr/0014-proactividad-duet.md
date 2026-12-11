@@ -1,9 +1,9 @@
 # ADR-0014 — Proactividad vía Claude Duet
 
-- **Estado:** aceptado (2026-12-10), pendiente de validar en la Etapa 0
+- **Estado:** aceptado (2026-12-10). Validado en la Etapa 0 (2026-12-11): Duet usa conectores MCP custom.
 - **Contexto:**
   - Claude Duet (fuera de preview desde el 10-12-2026; disponible en Chile en Pro/Max/Ultra/Team) revisa las apps conectadas "cada algunas horas", entrega un brief matutino y ejecuta rutinas definidas por el usuario.
-  - **No tiene API de push ni webhooks.** No está confirmado que use conectores custom.
+  - **No tiene API de push ni webhooks.** El spike 0001 confirmó que usa conectores custom.
   - Se quieren cuatro tipos de aviso: resumen de la noche o la mañana, patrones nuevos, progreso y logros, y logística.
 
 ## Opciones

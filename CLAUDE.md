@@ -29,7 +29,7 @@ Servidor **MCP remoto** para personas con diabetes que usan la Medtronic MiniMed
 
 - `apps/mcp`: Next.js mínimo. Incluye `/api/mcp` (`mcp-handler` 2.x), `/login`, `/oauth/consent`, `/conexiones` y `.well-known/*`. No hay dashboard ni chat.
 - `apps/worker`: Python (uv). Expone `/sync` (protegido con HMAC) y tiene el cliente CareLink vendorizado en `apps/worker/carelink/` (ver `UPSTREAM.md`). Lo dispara pg_cron mediante pg_net.
-- `packages/analytics`: la **única** implementación de métricas (TIR, GMI, CV, eventos, AGP, patrones, respuesta a comidas, stats de la 780G y highlights). Son funciones puras, deterministas y con tests.
+- `packages/analytics`: la **única** implementación de las métricas que calculamos nosotros (ventanas de varios días, GMI, CV, eventos, AGP, patrones, respuesta a comidas, stats de la 780G y highlights). Si CareLink ya entrega una métrica para la ventana pedida, se usa la de CareLink y no se recalcula (ADR-0015). Son funciones puras, deterministas y con tests.
 - `packages/db`: migraciones de Supabase (fuente de verdad del esquema) y tipos generados.
 - `packages/schemas`: contratos zod de las salidas de analytics y de las tools.
 - **Las tools viven en un único registro**, que se puede reutilizar si algún día hay una web. No dupliques lógica de análisis. Las descripciones de las tools son parte del producto: deben estar escritas para agentes (Claude o Duet).
