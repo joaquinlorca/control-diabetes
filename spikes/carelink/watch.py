@@ -27,6 +27,11 @@ def once() -> None:
     try:
         ok = client.init() and client.getRecentData() is not None
         err = None
+        if not ok and client.initFailedTransient():
+            err = "transient_network_or_5xx"
+        elif not ok:
+            err = "init_or_fetch_failed"
+
     except cl.TokenRefreshRefused as e:
         ok, err = False, f"refresh_refused_{e.status_code}"
     except Exception as e:  # network etc.; message has no secrets
