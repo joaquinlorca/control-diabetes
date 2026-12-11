@@ -1,40 +1,96 @@
 # Spike 0000 — CareLink (Etapa 0)
 
-> Estado: **en curso**. Se completa con los resultados de `spikes/carelink`.
-> Solo forma de los datos; nunca valores reales.
+> Estado: **login y datos OK** (2026-12-10). Falta medir la vida del refresh token durante 3 a 7 días y probar el acceso desde Vercel.
+> Este informe documenta solo la **forma** de los datos. Nunca contiene valores reales.
 
-## Verificado el 2026-12-10 (sin credenciales)
+## Resultado principal
 
-- **Chile → región EU.** La entrada `CL` del discovery v13 tiene `region: EU`.
-- **Login Auth0 EU:**
+Desde Chile, una **cuenta Care Partner nueva** (país CL, sin MFA) que sigue al paciente de prueba obtiene las **últimas 24 h completas**:
+
+- **288 lecturas SG**, una cada 5 minutos, sin huecos.
+- **197 marcadores.**
+- Estado actual de la bomba y del sensor.
+
+Una llamada a `/display/message` tarda unos 1,2 s.
+
+## Login (Auth0 EU)
+
+- **Funciona con PKCE (S256)** usando el flujo de copiar y pegar la URL `com.medtronic.carepartner:/sso?code=…` desde DevTools. No hace falta Selenium ni Firefox.
+- **Configuración:**
   - Host: `carelink-login.minimed.eu`.
-  - Cliente público: `client_secret` vacío.
+  - Cliente público, con `client_secret` vacío.
   - Scope: `profile openid offline_access`.
   - Audience: `carepartner.patient.ous`.
-  - `redirect_uri`: `com.medtronic.carepartner:/sso`, un esquema de la app móvil.
-- **Endpoints:**
-  - Datos de usuario y vínculos: `https://carelink.minimed.eu/api/carepartner/v2` (`/users/me`, `/links/patients`).
-  - Datos de la bomba: `https://clcloud.minimed.eu/connect/carepartner/v13/display/message` (POST `{username, role, patientId}`).
-- **Elegir paciente** (cuenta Care Partner con varios): se hace con `patientId = <username del paciente>` en el body. El upstream usa siempre el primero de `/links/patients`; elegir otro es trivial, porque solo cambia el body.
-- **Desde una IP residencial en Chile:** config pública → 200; endpoints protegidos sin token → 401 en JSON, sin WAF ni bloqueo.
-- **El upstream** (commit `a627bd9`, 2026-11-27) documenta dos cosas:
-  - Un login nuevo de la misma cuenta invalida las sesiones anteriores, y la sesión vieja se entera en su próximo refresh, hasta 3 h después.
-  - Si el refresh responde 400/401/403, la sesión murió y hay que hacer login de nuevo.
+- **Access token:** JWT con **TTL de 10.800 s (3 h)**.
+  - Claims: `aud, azp, exp, iat, iss, scope, sub, token_details{country, preferred_username, roles}`.
+- **Refresh token:** opaco, no es JWT.
+- **Rotación y vida útil del refresh token:** ⏳ se miden con `watch.py`.
+- **Estrategia B:** técnicamente viable, pero requiere DevTools. **No sirve para usuarios no técnicos** tal cual.
 
-## Implicancias ya visibles
+## Cuenta y vínculo
 
-- **Estrategia B (copiar y pegar la URL):** técnicamente posible porque el cliente es público y el code exchange no tiene secreto. Pero obliga a usar DevTools, así que **no sirve para usuarios no técnicos**. Para ellos quedan la opción A (Care Partner) o una extensión de navegador o app que capture el redirect (evaluar en la Etapa 5).
-- **La cuenta Care Partner del servicio no debe usarse en ningún celular,** o las sesiones se invalidarán entre sí.
-- **Los seguidores deben ser del mismo país que el paciente** (según notas del upstream; ⚠️ no verificado), así que habría una cuenta de servicio por país.
+- **`/users/me`:**
+  - Rol `CARE_PARTNER_OUS`.
+  - Claves: `accountId, accountSuspended, country, cpRegistrationStatus, firstName, id, language, lastName, loginDateUTC, mfaEnabled, mfaRequired, needToReconsent, role, username`.
+  - Útiles para monitorear el estado de la cuenta: `needToReconsent`, `accountSuspended` y `mfaRequired`.
+- **`/links/patients`:**
+  - Devuelve una lista de pacientes.
+  - Claves: `connectScreenSupported, firstName, isDeleted, lastDeviceFamily, lastName, nickname, notificationSettingsAllowed, notificationsAllowed, notificationsEnabled, patientUsesConnect, phoneVerified, smsSupportedByDevice, status, username`.
+  - El paciente se elige con `patientId = username`.
 
-## Pendiente (requiere una cuenta real)
+## Inventario de campos (`/display/message` → `patientData`)
+
+| Necesidad del producto | Campo(s) | Estado |
+|---|---|---|
+| Glucosa del sensor (5 min, 24 h) | `sgs[] {sg, timestamp, sensorState, kind: SG}` | ✅ |
+| Última glucosa y tendencia | `lastSG`, `lastSGTrend` (por ejemplo `NONE`, `UP`) | ✅ |
+| Insulina activa | `activeInsulin {amount, datetime, precision: THOUSANDS}` | ✅ |
+| Estado de SmartGuard ahora | `therapyAlgorithmState.autoModeShieldState` (`AUTO_BASAL`, …), `autoModeReadinessState`, `safeBasalDuration`, `plgmLgsState` | ✅ |
+| Microbolos y basal automática | `markers[type=AUTO_BASAL_DELIVERY].data.dataValues {bolusAmount, maxAutoBasalRate}` (~171 por día) | ✅ |
+| **Autocorrección vs bolo manual** | `markers[type=INSULIN].dataValues.activationType` ∈ {`AUTOCORRECTION`, `RECOMMENDED`} + `deliveredFastAmount`, `programmedFastAmount`, `bolusType: FAST`, `completed` | ✅ |
+| Carbohidratos ingresados | `markers[type=MEAL].dataValues.amount` (gramos) | ✅ |
+| Suspensión por glucosa baja | `markers[type=LOW_GLUCOSE_SUSPENDED].dataValues.deliverySuspended` | ✅ |
+| Calibraciones | `markers[type=CALIBRATION]` | ✅ |
+| **Entradas y salidas de SmartGuard** | `markers[type=AUTO_MODE_STATUS]`: apareció 1 vez, **sin `dataValues`** en esta ventana | ⚠️ falta una salida real para ver su forma |
+| Vida del sensor | `sensorDurationHours`, `sensorDurationMinutes`, `sensorState`, `cgmInfo.sensorType` (`DURABLE`) | ✅ |
+| Cambio de set o reservorio | **No hay un marcador explícito.** Se puede inferir de saltos en `reservoirRemainingUnits` / `reservoirAmount` | ⚠️ inferido |
+| Insumos | `reservoirRemainingUnits`, `reservoirLevelPercent`, `pumpBatteryLevelPercent` | ✅ |
+| Frescura y conectividad del teléfono | `lastConduitDateTime`, `conduitInRange`, `conduitMedicalDeviceInRange`, `conduitSensorInRange`, `conduitBatteryLevel`, `lastMedicalDeviceDataUpdateServerTime`, `currentServerTime` (epoch ms) | ✅ |
+| Límites de alerta configurados | `limits[] {lowLimit, highLimit}` | ✅ (solo lectura; no se interpretan como objetivo terapéutico) |
+| Métricas que calcula CareLink | `timeInRange`, `averageSG`, `belowHypoLimit`, `aboveHyperLimit` | ✅ útiles para validar `packages/analytics` |
+| Alarmas | `lastAlarm`, `notificationHistory{activeNotifications, clearedNotifications}` | ✅ (no usar para alertar: anti-objetivo) |
+
+### Datos personales en la respuesta (se descartan al normalizar)
+
+`firstName`, `lastName`, `conduitSerialNumber`, `medicalDeviceInformation.{deviceSerialNumber, systemId, pnpId}` y `clientTimeZoneName`. Solo se conserva la zona horaria, como configuración del perfil.
+
+## ⚠️ Hallazgo importante: timestamps sin zona horaria
+
+`sgs[].timestamp`, `markers[].timestamp` y `lastConduitDateTime` vienen como `YYYY-MM-DDTHH:MM:SS`, **sin offset ni `Z`**. Parecen hora local del dispositivo; queda por confirmar.
+
+En cambio, `currentServerTime` y `lastMedicalDeviceDataUpdateServerTime` son epoch en ms.
+
+**Consecuencia para la Etapa 1:** el worker debe convertir a UTC usando `clientTimeZoneName`, o calcular el offset comparando `lastConduitDateTime` con `lastConduitUpdateServerDateTime`. Hay que testear el **cambio de horario de verano** de Chile, porque una ventana de 24 h puede tener 23 o 25 horas locales.
+
+## Accesibilidad de red
+
+- **Desde una IP residencial en Chile:** config pública 200; endpoints protegidos sin token responden 401 en JSON. Sin WAF.
+- **Desde Vercel `gru1`:** ⏳ pendiente de que el usuario la despliegue. La API de Vercel no permitió crear el proyecto (403).
+
+## Riesgos y notas
+
+- Según el upstream, **un login nuevo invalida las sesiones anteriores de la misma cuenta.** Por eso la cuenta de servicio no debe usarse en ningún celular.
+- ⏳ Sigue sin saberse si loguear la cuenta de **paciente** con este cliente afecta a MiniMed Mobile. No se probó a propósito.
+- Los seguidores deben ser del mismo país que el paciente: una cuenta de servicio por país (⚠️ según notas del upstream).
+
+## Pendiente
 
 | Prueba | Resultado |
 |---|---|
-| Login Auth0 con PKCE vía copiar/pegar | ⏳ |
-| `/links/patients` y rol `CARE_PARTNER_OUS` | ⏳ |
-| Inventario de campos de `/display/message` | ⏳ |
-| TTL del access token y rotación del refresh | ⏳ |
-| Supervivencia del refresh a 3–7 días | ⏳ |
-| Alcance desde Vercel `gru1` (sin credenciales) | ⏳ |
-| (Opcional) ¿Loguear la cuenta de paciente desconecta MiniMed Mobile? | ⏳ |
+| Login Auth0 con PKCE vía copiar y pegar | ✅ |
+| `/links/patients` y rol `CARE_PARTNER_OUS` | ✅ |
+| Inventario de campos de `/display/message` | ✅ (salvo la forma de `AUTO_MODE_STATUS` y el cambio de set) |
+| TTL del access token | ✅ 3 h |
+| Rotación y supervivencia del refresh token a 3–7 días | ⏳ `watch.py` |
+| Acceso desde Vercel `gru1` | ⏳ |
+| Forma de una salida de SmartGuard (`AUTO_MODE_STATUS`) | ⏳ cuando ocurra una |
