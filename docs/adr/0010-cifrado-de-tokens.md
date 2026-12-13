@@ -19,3 +19,7 @@
 
 - Para rotar se agrega una nueva `kek_version` y se re-envuelven las DEKs con un script.
 - Ni los tokens ni los payloads se registran en logs. El logger del worker tiene una lista de campos permitidos y elimina todo lo demás.
+- **El refresh token rota en cada renovación** (verificado en la Etapa 0). Por eso:
+  - después de cada renovación, el worker re-cifra y guarda el token nuevo **antes** de seguir con el sync; si no lo guarda, la próxima renovación falla;
+  - la escritura es condicional sobre una columna `version` (compare-and-swap), y un lock por cuenta impide que dos syncs renueven a la vez;
+  - si la renovación es rechazada, la credencial pasa a `needs_relogin` y no se reintenta.

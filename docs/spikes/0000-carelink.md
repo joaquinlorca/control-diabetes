@@ -1,6 +1,6 @@
 # Spike 0000 — CareLink (Etapa 0)
 
-> Estado: **login y datos OK** (2026-12-10). Falta medir la vida del refresh token durante 3 a 7 días y probar el acceso desde Vercel.
+> Estado: **cerrado** (2026-12-13). Login, datos y refresh token OK. La prueba desde Vercel queda para más adelante.
 > Este informe documenta solo la **forma** de los datos. Nunca contiene valores reales.
 
 ## Resultado principal
@@ -24,7 +24,9 @@ Una llamada a `/display/message` tarda unos 1,2 s.
 - **Access token:** JWT con **TTL de 10.800 s (3 h)**.
   - Claims: `aud, azp, exp, iat, iss, scope, sub, token_details{country, preferred_username, roles}`.
 - **Refresh token:** opaco, no es JWT.
-- **Rotación y vida útil del refresh token:** ⏳ se miden con `watch.py`.
+- **Rotación del refresh token:** rota en cada renovación (se entrega uno nuevo).
+- **Vida útil sin uso:** sobrevivió al menos **~49 h** sin ninguna llamada. No se midió si existe un vencimiento absoluto.
+- **Fallos observados:** 2, ambos del Mac al despertar sin red. Ningún rechazo de CareLink en ~3 días.
 - **Estrategia B:** técnicamente viable, pero requiere DevTools. **No sirve para usuarios no técnicos** tal cual.
 
 ## Cuenta y vínculo
@@ -91,6 +93,6 @@ En cambio, `currentServerTime` y `lastMedicalDeviceDataUpdateServerTime` son epo
 | `/links/patients` y rol `CARE_PARTNER_OUS` | ✅ |
 | Inventario de campos de `/display/message` | ✅ (salvo la forma de `AUTO_MODE_STATUS` y el cambio de set) |
 | TTL del access token | ✅ 3 h |
-| Rotación y supervivencia del refresh token a 3–7 días | ⏳ `watch.py` |
-| Acceso desde Vercel `gru1` | ⏳ |
+| Rotación y supervivencia del refresh token | ✅ rota en cada renovación; ≥ 49 h sin uso. Vencimiento absoluto: lo detectará el worker |
+| Acceso desde Vercel `gru1` | ⏳ pospuesto (se verá al desplegar el worker en la Etapa 1) |
 | Forma de una salida de SmartGuard (`AUTO_MODE_STATUS`) | ⏳ cuando ocurra una |
