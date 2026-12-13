@@ -28,6 +28,6 @@
 
 ## Consecuencias
 
-- ⚠️ **No verificado:** que Supavisor acepte roles propios con el usuario `carelink_worker.<project_ref>`. Si no lo acepta, el plan B es el modo sesión (puerto 5432) con el mismo rol y, como último recurso, la opción 1.
+- ✅ **Verificado (2026-12-13):** Supavisor acepta el rol propio con el usuario `carelink_worker.<project_ref>` en modo transacción (puerto 6543), desde Vercel `gru1`. Prueba de punta a punta: pg_net → `/sync` firmado → el worker consulta `private.due_links()` como `carelink_worker` → 200.
 - Hay un secreto más que gestionar (`DATABASE_URL` del worker). Rotarlo es un `ALTER ROLE` más un cambio de variable en Vercel.
 - `CLAUDE.md` se actualiza para decir "rol `carelink_worker`" en vez de "service role".
