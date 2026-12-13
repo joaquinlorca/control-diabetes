@@ -119,7 +119,9 @@ packages/schemas     zod: entradas y salidas de las tools
 
 Tamaños: S ≈ 1 sesión · M ≈ 2-3 sesiones · L ≈ 4+ sesiones.
 
-### Etapa 0 — Spikes: CareLink + Duet (S/M) · *throwaway*
+### Etapa 0 — Spikes: CareLink + Duet (S/M) · *throwaway* · ✅ cerrada (2026-12-13)
+
+> Resultado: CareLink vía Care Partner funciona desde Chile ([spike 0000](spikes/0000-carelink.md)); Duet usa conectores custom ([spike 0001](spikes/0001-duet.md)). Pendiente menor: acceso desde Vercel, se verifica al desplegar el worker.
 
 - **Objetivo:** confirmar que los datos se pueden obtener hoy desde Chile, con qué campos, y si Duet acepta un conector custom.
 - **Pruebas en CareLink:**
@@ -159,7 +161,10 @@ Tamaños: S ≈ 1 sesión · M ≈ 2-3 sesiones · L ≈ 4+ sesiones.
     - Normalización idempotente.
     - Cifrado envelope.
     - Logs con lista de campos permitidos.
-    - Lock por cuenta.
+    - Lock por cuenta, y guardado del refresh token rotado con compare-and-swap (ADR-0010).
+    - Estado `needs_relogin` cuando CareLink rechaza la renovación.
+    - Conversión de timestamps locales de CareLink a UTC con la zona horaria del perfil, con tests del cambio de horario de Chile.
+    - Guardar las métricas de 24 h que entrega CareLink (ADR-0015).
   - **pg_cron:**
     - Sync adaptativo.
     - Retención y compactación.
