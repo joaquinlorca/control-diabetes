@@ -77,7 +77,7 @@ En cambio, `currentServerTime` y `lastMedicalDeviceDataUpdateServerTime` son epo
 ## Accesibilidad de red
 
 - **Desde una IP residencial en Chile:** config pública 200; endpoints protegidos sin token responden 401 en JSON. Sin WAF.
-- **Desde Vercel `gru1`:** ⏳ pendiente de que el usuario la despliegue. La API de Vercel no permitió crear el proyecto (403).
+- **Desde Vercel `gru1`:** ✅ (2026-12-13, Etapa 1) el worker desplegado responde igual que desde Chile: discovery OK y `/users/me` sin token → 401 JSON. El primer sync real desde `gru1` trajo 24 h completas.
 
 ## Riesgos y notas
 
@@ -94,5 +94,5 @@ En cambio, `currentServerTime` y `lastMedicalDeviceDataUpdateServerTime` son epo
 | Inventario de campos de `/display/message` | ✅ (salvo la forma de `AUTO_MODE_STATUS` y el cambio de set) |
 | TTL del access token | ✅ 3 h |
 | Rotación y supervivencia del refresh token | ✅ rota en cada renovación; ≥ 49 h sin uso. Vencimiento absoluto: lo detectará el worker |
-| Acceso desde Vercel `gru1` | ⏳ pospuesto (se verá al desplegar el worker en la Etapa 1) |
+| Acceso desde Vercel `gru1` | ✅ verificado al desplegar el worker (Etapa 1) |
 | Forma de una salida de SmartGuard (`AUTO_MODE_STATUS`) | ⏳ cuando ocurra una |
