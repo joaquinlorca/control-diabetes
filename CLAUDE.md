@@ -40,6 +40,7 @@ Servidor **MCP remoto** para personas con diabetes que usan la Medtronic MiniMed
 - Timestamps en UTC (`timestamptz`). Los "días" se calculan con la zona horaria del perfil.
 - Glucosa en mg/dL como `smallint`. Rango objetivo por defecto: 70-180.
 - Los cambios de esquema se hacen solo mediante migraciones en `packages/db/supabase/migrations`.
+- **Commits y PRs solo a nombre del usuario:** sin trailer `Co-Authored-By` de Claude ni líneas "Generated with Claude Code". Autor y committer: el correo noreply de GitHub del usuario.
 - Los datos de prueba son **sintéticos**. Nunca se commitean datos reales ni payloads reales sin anonimizar.
 - Los secretos van en las variables de entorno de cada proyecto Vercel o en Supabase Vault. Nunca se commitean ni se escriben en `NEXT_PUBLIC_*`.
 - Límites de plataforma a tener en cuenta:
