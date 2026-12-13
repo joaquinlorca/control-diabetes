@@ -1,0 +1,21 @@
+# CLI deploys upload only what the apps need. Never secrets, spikes or local caches.
+/*
+!/apps
+!/packages
+!/package.json
+!/pnpm-lock.yaml
+!/pnpm-workspace.yaml
+!/turbo.json
+!/tsconfig.base.json
+**/node_modules
+**/.venv
+**/.next
+**/.turbo
+**/__pycache__
+**/.pytest_cache
+**/.mypy_cache
+**/.ruff_cache
+**/.secrets
+**/.env*
+**/tests
+packages/db/supabase

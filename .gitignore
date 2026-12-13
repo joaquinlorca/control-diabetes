@@ -14,8 +14,7 @@ dist/
 downloads/
 eggs/
 .eggs/
-lib/
-lib64/
+# (lib/ and lib64/ from the Python template removed: they would hide apps/*/src/lib)
 parts/
 sdist/
 var/
@@ -225,3 +224,28 @@ __marimo__/
 # Spikes: secretos y código de terceros clonado (nunca commitear)
 spikes/**/.secrets/
 spikes/carelink/upstream/
+
+# --- Node / Next.js / Turborepo ---
+node_modules/
+.next/
+out/
+.turbo/
+.vercel/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+.env*.local
+.env.*
+!.env.example
+
+# --- Supabase CLI ---
+supabase/.temp/
+supabase/.branches/
+
+# --- Never commit: tokens, raw CareLink payloads, backups ---
+**/.secrets/
+**/logindata.json
+**/raw-*.json
+**/token_log.jsonl
+*.dump
+*.age

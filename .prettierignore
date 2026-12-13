@@ -1,0 +1,10 @@
+pnpm-lock.yaml
+apps/worker/
+spikes/
+docs/
+packages/db/supabase/
+packages/db/generated/
+packages/db/src/database.types.ts
+.next/
+.turbo/
+*.md

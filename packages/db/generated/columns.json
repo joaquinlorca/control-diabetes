@@ -1,0 +1,920 @@
+[
+  {
+    "table_schema": "private",
+    "table_name": "carepartner_accounts",
+    "columns": [
+      {
+        "name": "id",
+        "type": "uuid",
+        "nullable": false,
+        "has_default": true
+      },
+      {
+        "name": "label",
+        "type": "text",
+        "nullable": false,
+        "has_default": false
+      },
+      {
+        "name": "country",
+        "type": "text",
+        "nullable": false,
+        "has_default": true
+      },
+      {
+        "name": "role",
+        "type": "text",
+        "nullable": true,
+        "has_default": false
+      },
+      {
+        "name": "status",
+        "type": "text",
+        "nullable": false,
+        "has_default": true
+      },
+      {
+        "name": "locked_until",
+        "type": "timestamptz",
+        "nullable": true,
+        "has_default": false
+      },
+      {
+        "name": "lock_token",
+        "type": "uuid",
+        "nullable": true,
+        "has_default": false
+      },
+      {
+        "name": "consecutive_failures",
+        "type": "int4",
+        "nullable": false,
+        "has_default": true
+      },
+      {
+        "name": "last_error_code",
+        "type": "text",
+        "nullable": true,
+        "has_default": false
+      },
+      {
+        "name": "last_alerted_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "has_default": false
+      },
+      {
+        "name": "created_at",
+        "type": "timestamptz",
+        "nullable": false,
+        "has_default": true
+      },
+      {
+        "name": "updated_at",
+        "type": "timestamptz",
+        "nullable": false,
+        "has_default": true
+      }
+    ]
+  },
+  {
+    "table_schema": "private",
+    "table_name": "pending_unfollows",
+    "columns": [
+      {
+        "name": "id",
+        "type": "int8",
+        "nullable": false,
+        "has_default": true
+      },
+      {
+        "name": "credential_id",
+        "type": "uuid",
+        "nullable": true,
+        "has_default": false
+      },
+      {
+        "name": "patient_username",
+        "type": "text",
+        "nullable": false,
+        "has_default": false
+      },
+      {
+        "name": "requested_at",
+        "type": "timestamptz",
+        "nullable": false,
+        "has_default": true
+      },
+      {
+        "name": "done_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "has_default": false
+      }
+    ]
+  },
+  {
+    "table_schema": "private",
+    "table_name": "source_credentials",
+    "columns": [
+      {
+        "name": "id",
+        "type": "uuid",
+        "nullable": false,
+        "has_default": true
+      },
+      {
+        "name": "kind",
+        "type": "text",
+        "nullable": false,
+        "has_default": false
+      },
+      {
+        "name": "carepartner_account_id",
+        "type": "uuid",
+        "nullable": true,
+        "has_default": false
+      },
+      {
+        "name": "ciphertext",
+        "type": "bytea",
+        "nullable": false,
+        "has_default": false
+      },
+      {
+        "name": "nonce",
+        "type": "bytea",
+        "nullable": false,
+        "has_default": false
+      },
+      {
+        "name": "wrapped_dek",
+        "type": "bytea",
+        "nullable": false,
+        "has_default": false
+      },
+      {
+        "name": "kek_version",
+        "type": "int4",
+        "nullable": false,
+        "has_default": false
+      },
+      {
+        "name": "version",
+        "type": "int8",
+        "nullable": false,
+        "has_default": true
+      },
+      {
+        "name": "status",
+        "type": "text",
+        "nullable": false,
+        "has_default": true
+      },
+      {
+        "name": "refreshed_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "has_default": false
+      },
+      {
+        "name": "created_at",
+        "type": "timestamptz",
+        "nullable": false,
+        "has_default": true
+      },
+      {
+        "name": "updated_at",
+        "type": "timestamptz",
+        "nullable": false,
+        "has_default": true
+      }
+    ]
+  },
+  {
+    "table_schema": "private",
+    "table_name": "sync_runs",
+    "columns": [
+      {
+        "name": "id",
+        "type": "int8",
+        "nullable": false,
+        "has_default": true
+      },
+      {
+        "name": "carepartner_account_id",
+        "type": "uuid",
+        "nullable": true,
+        "has_default": false
+      },
+      {
+        "name": "user_id",
+        "type": "uuid",
+        "nullable": true,
+        "has_default": false
+      },
+      {
+        "name": "started_at",
+        "type": "timestamptz",
+        "nullable": false,
+        "has_default": true
+      },
+      {
+        "name": "finished_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "has_default": false
+      },
+      {
+        "name": "outcome",
+        "type": "text",
+        "nullable": false,
+        "has_default": false
+      },
+      {
+        "name": "error_code",
+        "type": "text",
+        "nullable": true,
+        "has_default": false
+      },
+      {
+        "name": "token_refreshed",
+        "type": "bool",
+        "nullable": false,
+        "has_default": true
+      },
+      {
+        "name": "readings_upserted",
+        "type": "int4",
+        "nullable": false,
+        "has_default": true
+      },
+      {
+        "name": "events_upserted",
+        "type": "int4",
+        "nullable": false,
+        "has_default": true
+      },
+      {
+        "name": "skipped_count",
+        "type": "int4",
+        "nullable": false,
+        "has_default": true
+      },
+      {
+        "name": "clock_offset_mismatch",
+        "type": "bool",
+        "nullable": false,
+        "has_default": true
+      },
+      {
+        "name": "duration_ms",
+        "type": "int4",
+        "nullable": true,
+        "has_default": false
+      }
+    ]
+  },
+  {
+    "table_schema": "private",
+    "table_name": "user_source_links",
+    "columns": [
+      {
+        "name": "user_id",
+        "type": "uuid",
+        "nullable": false,
+        "has_default": false
+      },
+      {
+        "name": "credential_id",
+        "type": "uuid",
+        "nullable": false,
+        "has_default": false
+      },
+      {
+        "name": "patient_username",
+        "type": "text",
+        "nullable": false,
+        "has_default": false
+      },
+      {
+        "name": "status",
+        "type": "text",
+        "nullable": false,
+        "has_default": true
+      },
+      {
+        "name": "linked_at",
+        "type": "timestamptz",
+        "nullable": false,
+        "has_default": true
+      }
+    ]
+  },
+  {
+    "table_schema": "public",
+    "table_name": "carelink_metric_snapshots",
+    "columns": [
+      {
+        "name": "user_id",
+        "type": "uuid",
+        "nullable": false,
+        "has_default": false
+      },
+      {
+        "name": "captured_at",
+        "type": "timestamptz",
+        "nullable": false,
+        "has_default": false
+      },
+      {
+        "name": "time_in_range_pct",
+        "type": "numeric",
+        "nullable": true,
+        "has_default": false
+      },
+      {
+        "name": "average_sg",
+        "type": "int2",
+        "nullable": true,
+        "has_default": false
+      },
+      {
+        "name": "below_pct",
+        "type": "numeric",
+        "nullable": true,
+        "has_default": false
+      },
+      {
+        "name": "above_pct",
+        "type": "numeric",
+        "nullable": true,
+        "has_default": false
+      },
+      {
+        "name": "source",
+        "type": "text",
+        "nullable": false,
+        "has_default": true
+      }
+    ]
+  },
+  {
+    "table_schema": "public",
+    "table_name": "consent_records",
+    "columns": [
+      {
+        "name": "id",
+        "type": "int8",
+        "nullable": false,
+        "has_default": true
+      },
+      {
+        "name": "user_id",
+        "type": "uuid",
+        "nullable": false,
+        "has_default": false
+      },
+      {
+        "name": "version",
+        "type": "text",
+        "nullable": false,
+        "has_default": false
+      },
+      {
+        "name": "accepted_at",
+        "type": "timestamptz",
+        "nullable": false,
+        "has_default": true
+      }
+    ]
+  },
+  {
+    "table_schema": "public",
+    "table_name": "consent_versions",
+    "columns": [
+      {
+        "name": "version",
+        "type": "text",
+        "nullable": false,
+        "has_default": false
+      },
+      {
+        "name": "published_at",
+        "type": "timestamptz",
+        "nullable": false,
+        "has_default": true
+      },
+      {
+        "name": "summary",
+        "type": "text",
+        "nullable": false,
+        "has_default": false
+      }
+    ]
+  },
+  {
+    "table_schema": "public",
+    "table_name": "context_tags",
+    "columns": [
+      {
+        "name": "id",
+        "type": "uuid",
+        "nullable": false,
+        "has_default": true
+      },
+      {
+        "name": "user_id",
+        "type": "uuid",
+        "nullable": false,
+        "has_default": true
+      },
+      {
+        "name": "kind",
+        "type": "text",
+        "nullable": false,
+        "has_default": false
+      },
+      {
+        "name": "start_at",
+        "type": "timestamptz",
+        "nullable": false,
+        "has_default": false
+      },
+      {
+        "name": "end_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "has_default": false
+      },
+      {
+        "name": "note",
+        "type": "text",
+        "nullable": true,
+        "has_default": false
+      },
+      {
+        "name": "created_at",
+        "type": "timestamptz",
+        "nullable": false,
+        "has_default": true
+      }
+    ]
+  },
+  {
+    "table_schema": "public",
+    "table_name": "daily_summaries",
+    "columns": [
+      {
+        "name": "user_id",
+        "type": "uuid",
+        "nullable": false,
+        "has_default": false
+      },
+      {
+        "name": "day",
+        "type": "date",
+        "nullable": false,
+        "has_default": false
+      },
+      {
+        "name": "timezone",
+        "type": "text",
+        "nullable": false,
+        "has_default": false
+      },
+      {
+        "name": "coverage_pct",
+        "type": "numeric",
+        "nullable": true,
+        "has_default": false
+      },
+      {
+        "name": "metrics",
+        "type": "jsonb",
+        "nullable": false,
+        "has_default": false
+      },
+      {
+        "name": "analytics_version",
+        "type": "text",
+        "nullable": false,
+        "has_default": false
+      },
+      {
+        "name": "computed_at",
+        "type": "timestamptz",
+        "nullable": false,
+        "has_default": true
+      }
+    ]
+  },
+  {
+    "table_schema": "public",
+    "table_name": "device_events",
+    "columns": [
+      {
+        "name": "user_id",
+        "type": "uuid",
+        "nullable": false,
+        "has_default": false
+      },
+      {
+        "name": "ts",
+        "type": "timestamptz",
+        "nullable": false,
+        "has_default": false
+      },
+      {
+        "name": "kind",
+        "type": "text",
+        "nullable": false,
+        "has_default": false
+      },
+      {
+        "name": "suspended",
+        "type": "bool",
+        "nullable": true,
+        "has_default": false
+      }
+    ]
+  },
+  {
+    "table_schema": "public",
+    "table_name": "glucose_readings",
+    "columns": [
+      {
+        "name": "user_id",
+        "type": "uuid",
+        "nullable": false,
+        "has_default": false
+      },
+      {
+        "name": "ts",
+        "type": "timestamptz",
+        "nullable": false,
+        "has_default": false
+      },
+      {
+        "name": "mg_dl",
+        "type": "int2",
+        "nullable": false,
+        "has_default": false
+      },
+      {
+        "name": "sensor_state",
+        "type": "text",
+        "nullable": true,
+        "has_default": false
+      }
+    ]
+  },
+  {
+    "table_schema": "public",
+    "table_name": "insight_log",
+    "columns": [
+      {
+        "name": "user_id",
+        "type": "uuid",
+        "nullable": false,
+        "has_default": true
+      },
+      {
+        "name": "insight_key",
+        "type": "text",
+        "nullable": false,
+        "has_default": false
+      },
+      {
+        "name": "first_seen_at",
+        "type": "timestamptz",
+        "nullable": false,
+        "has_default": true
+      },
+      {
+        "name": "delivered_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "has_default": false
+      }
+    ]
+  },
+  {
+    "table_schema": "public",
+    "table_name": "insulin_events",
+    "columns": [
+      {
+        "name": "user_id",
+        "type": "uuid",
+        "nullable": false,
+        "has_default": false
+      },
+      {
+        "name": "ts",
+        "type": "timestamptz",
+        "nullable": false,
+        "has_default": false
+      },
+      {
+        "name": "kind",
+        "type": "text",
+        "nullable": false,
+        "has_default": false
+      },
+      {
+        "name": "units",
+        "type": "numeric",
+        "nullable": false,
+        "has_default": false
+      },
+      {
+        "name": "programmed_units",
+        "type": "numeric",
+        "nullable": true,
+        "has_default": false
+      },
+      {
+        "name": "activation_type",
+        "type": "text",
+        "nullable": true,
+        "has_default": false
+      },
+      {
+        "name": "completed",
+        "type": "bool",
+        "nullable": true,
+        "has_default": false
+      }
+    ]
+  },
+  {
+    "table_schema": "public",
+    "table_name": "meal_annotations",
+    "columns": [
+      {
+        "name": "id",
+        "type": "uuid",
+        "nullable": false,
+        "has_default": true
+      },
+      {
+        "name": "user_id",
+        "type": "uuid",
+        "nullable": false,
+        "has_default": true
+      },
+      {
+        "name": "ts",
+        "type": "timestamptz",
+        "nullable": false,
+        "has_default": false
+      },
+      {
+        "name": "description",
+        "type": "text",
+        "nullable": false,
+        "has_default": false
+      },
+      {
+        "name": "carbs_estimate_g",
+        "type": "int2",
+        "nullable": true,
+        "has_default": false
+      },
+      {
+        "name": "source",
+        "type": "text",
+        "nullable": false,
+        "has_default": false
+      },
+      {
+        "name": "created_at",
+        "type": "timestamptz",
+        "nullable": false,
+        "has_default": true
+      }
+    ]
+  },
+  {
+    "table_schema": "public",
+    "table_name": "meal_markers",
+    "columns": [
+      {
+        "name": "user_id",
+        "type": "uuid",
+        "nullable": false,
+        "has_default": false
+      },
+      {
+        "name": "ts",
+        "type": "timestamptz",
+        "nullable": false,
+        "has_default": false
+      },
+      {
+        "name": "carbs_g",
+        "type": "int2",
+        "nullable": false,
+        "has_default": false
+      }
+    ]
+  },
+  {
+    "table_schema": "public",
+    "table_name": "profiles",
+    "columns": [
+      {
+        "name": "user_id",
+        "type": "uuid",
+        "nullable": false,
+        "has_default": false
+      },
+      {
+        "name": "timezone",
+        "type": "text",
+        "nullable": false,
+        "has_default": true
+      },
+      {
+        "name": "target_low",
+        "type": "int2",
+        "nullable": false,
+        "has_default": true
+      },
+      {
+        "name": "target_high",
+        "type": "int2",
+        "nullable": false,
+        "has_default": true
+      },
+      {
+        "name": "created_at",
+        "type": "timestamptz",
+        "nullable": false,
+        "has_default": true
+      },
+      {
+        "name": "updated_at",
+        "type": "timestamptz",
+        "nullable": false,
+        "has_default": true
+      }
+    ]
+  },
+  {
+    "table_schema": "public",
+    "table_name": "pump_status_snapshots",
+    "columns": [
+      {
+        "name": "user_id",
+        "type": "uuid",
+        "nullable": false,
+        "has_default": false
+      },
+      {
+        "name": "captured_at",
+        "type": "timestamptz",
+        "nullable": false,
+        "has_default": false
+      },
+      {
+        "name": "device_data_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "has_default": false
+      },
+      {
+        "name": "last_sg_mg_dl",
+        "type": "int2",
+        "nullable": true,
+        "has_default": false
+      },
+      {
+        "name": "last_sg_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "has_default": false
+      },
+      {
+        "name": "last_sg_trend",
+        "type": "text",
+        "nullable": true,
+        "has_default": false
+      },
+      {
+        "name": "active_insulin_units",
+        "type": "numeric",
+        "nullable": true,
+        "has_default": false
+      },
+      {
+        "name": "shield_state",
+        "type": "text",
+        "nullable": true,
+        "has_default": false
+      },
+      {
+        "name": "readiness_state",
+        "type": "text",
+        "nullable": true,
+        "has_default": false
+      },
+      {
+        "name": "sensor_state",
+        "type": "text",
+        "nullable": true,
+        "has_default": false
+      },
+      {
+        "name": "sensor_remaining_min",
+        "type": "int4",
+        "nullable": true,
+        "has_default": false
+      },
+      {
+        "name": "reservoir_units",
+        "type": "numeric",
+        "nullable": true,
+        "has_default": false
+      },
+      {
+        "name": "reservoir_pct",
+        "type": "int2",
+        "nullable": true,
+        "has_default": false
+      },
+      {
+        "name": "pump_battery_pct",
+        "type": "int2",
+        "nullable": true,
+        "has_default": false
+      },
+      {
+        "name": "pump_suspended",
+        "type": "bool",
+        "nullable": true,
+        "has_default": false
+      },
+      {
+        "name": "pump_comm_ok",
+        "type": "bool",
+        "nullable": true,
+        "has_default": false
+      },
+      {
+        "name": "conduit_battery_pct",
+        "type": "int2",
+        "nullable": true,
+        "has_default": false
+      },
+      {
+        "name": "conduit_in_range",
+        "type": "bool",
+        "nullable": true,
+        "has_default": false
+      }
+    ]
+  },
+  {
+    "table_schema": "public",
+    "table_name": "sync_state",
+    "columns": [
+      {
+        "name": "user_id",
+        "type": "uuid",
+        "nullable": false,
+        "has_default": false
+      },
+      {
+        "name": "status",
+        "type": "text",
+        "nullable": false,
+        "has_default": true
+      },
+      {
+        "name": "last_seen_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "has_default": false
+      },
+      {
+        "name": "last_attempt_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "has_default": false
+      },
+      {
+        "name": "last_synced_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "has_default": false
+      },
+      {
+        "name": "updated_at",
+        "type": "timestamptz",
+        "nullable": false,
+        "has_default": true
+      }
+    ]
+  }
+]

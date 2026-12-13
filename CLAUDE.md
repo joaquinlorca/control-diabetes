@@ -15,7 +15,7 @@ Servidor **MCP remoto** para personas con diabetes que usan la Medtronic MiniMed
 ## Principios de seguridad y privacidad (NO negociables)
 
 1. **Nunca almacenar contraseñas de CareLink.** Los tokens van cifrados con envelope encryption (ADR-0010). La KEK nunca está en la base de datos, ni en el proyecto web, ni en Supabase: solo en el proyecto Vercel `worker`.
-2. **El worker que habla con CareLink (`apps/worker`) está separado de `apps/mcp`.** El MCP solo ve datos procesados y nunca tiene la service role key ni la KEK.
+2. **El worker que habla con CareLink (`apps/worker`) está separado de `apps/mcp`.** El worker se conecta a Postgres con su propio rol `carelink_worker` (ADR-0016), no con la service role, que no usa nadie en producción. El MCP solo ve datos procesados (con el JWT del usuario y RLS) y nunca tiene la KEK ni la cadena de conexión del worker.
 3. **Supabase con RLS estricto.** Toda tabla en `public` tiene RLS activado y políticas por `user_id = app.current_user_id()`. Las credenciales viven en el esquema `private`, que no se expone por la API. Toda tabla nueva lleva su test de RLS.
 4. **Nunca registrar en logs** tokens, refresh tokens, payloads de CareLink, valores de glucosa, insulina, emails ni nombres. Los loggers usan una lista de campos permitidos.
 5. **Datos mínimos y política de retención** (ADR-0009). El JSON crudo de CareLink no se persiste.
@@ -28,7 +28,7 @@ Servidor **MCP remoto** para personas con diabetes que usan la Medtronic MiniMed
 ## Arquitectura (resumen)
 
 - `apps/mcp`: Next.js mínimo. Incluye `/api/mcp` (`mcp-handler` 2.x), `/login`, `/oauth/consent`, `/conexiones` y `.well-known/*`. No hay dashboard ni chat.
-- `apps/worker`: Python (uv). Expone `/sync` (protegido con HMAC) y tiene el cliente CareLink vendorizado en `apps/worker/carelink/` (ver `UPSTREAM.md`). Lo dispara pg_cron mediante pg_net.
+- `apps/worker`: Python (uv, FastAPI). Expone `/sync` y `/admin/link`, protegidos con HMAC, y tiene el cliente CareLink vendorizado en `apps/worker/carelink/` (ver `UPSTREAM.md`). Lo dispara pg_cron mediante pg_net, solo cuando a algún vínculo le toca sincronizar.
 - `packages/analytics`: la **única** implementación de las métricas que calculamos nosotros (ventanas de varios días, GMI, CV, eventos, AGP, patrones, respuesta a comidas, stats de la 780G y highlights). Si CareLink ya entrega una métrica para la ventana pedida, se usa la de CareLink y no se recalcula (ADR-0015). Son funciones puras, deterministas y con tests.
 - `packages/db`: migraciones de Supabase (fuente de verdad del esquema) y tipos generados.
 - `packages/schemas`: contratos zod de las salidas de analytics y de las tools.
@@ -40,6 +40,7 @@ Servidor **MCP remoto** para personas con diabetes que usan la Medtronic MiniMed
 - Timestamps en UTC (`timestamptz`). Los "días" se calculan con la zona horaria del perfil.
 - Glucosa en mg/dL como `smallint`. Rango objetivo por defecto: 70-180.
 - Los cambios de esquema se hacen solo mediante migraciones en `packages/db/supabase/migrations`.
+- **Commits y PRs solo a nombre del usuario:** sin trailer `Co-Authored-By` de Claude ni líneas "Generated with Claude Code". Autor y committer: el correo noreply de GitHub del usuario.
 - Los datos de prueba son **sintéticos**. Nunca se commitean datos reales ni payloads reales sin anonimizar.
 - Los secretos van en las variables de entorno de cada proyecto Vercel o en Supabase Vault. Nunca se commitean ni se escriben en `NEXT_PUBLIC_*`.
 - Límites de plataforma a tener en cuenta:
