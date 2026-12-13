@@ -1,0 +1,88 @@
+name: ci
+
+# Lint, types and tests for TypeScript and Python, plus the database job:
+# migrations on a local Supabase stack, RLS tests (pgTAP), generated-artifact
+# drift check and the SQL <-> pydantic contract / sync integration tests.
+# All test data is synthetic.
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  typescript:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm format:check
+      - run: pnpm turbo run lint typecheck test --filter='!@cd/worker'
+      - name: Build apps/mcp
+        run: pnpm --filter @cd/mcp build
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder
+
+  python:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: apps/worker
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10
+      - run: uv sync --locked
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run mypy
+      - run: uv run pytest -m "not db"
+
+  database:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: supabase/setup-cli@v3
+        with:
+          version: 2.75.0
+      - uses: astral-sh/setup-uv@v10
+      - name: Start Supabase (only what the tests need)
+        working-directory: packages/db
+        run: supabase start -x studio,imgproxy,storage-api,realtime,edge-runtime,logflare,vector,mailpit
+      - name: Apply migrations + seed from scratch
+        working-directory: packages/db
+        run: supabase db reset
+      - name: RLS and SQL tests (pgTAP)
+        working-directory: packages/db
+        run: supabase test db
+      - name: Generated types and column inventory are up to date
+        working-directory: packages/db
+        run: |
+          ./scripts/gen.sh
+          git diff --exit-code -- src/database.types.ts generated/columns.json
+      - name: Contract + sync integration tests (role carelink_worker)
+        working-directory: apps/worker
+        run: |
+          uv sync --locked
+          uv run pytest

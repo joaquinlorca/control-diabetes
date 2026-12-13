@@ -1,0 +1,67 @@
+name: backup
+
+# Weekly encrypted backup (ADR-0018): pg_dump as read-only role backup_reader,
+# encrypted with age to the PUBLIC key in ops/backup/age-recipient.txt, uploaded
+# to a private Cloudflare R2 bucket (lifecycle rule deletes after 28 days).
+# Nothing is printed and nothing is uploaded as a workflow artifact (public repo).
+
+on:
+  schedule:
+    - cron: "41 6 * * 0" # Sundays 06:41 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: backup
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Check configuration
+        env:
+          BACKUP_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+        run: |
+          set -euo pipefail
+          test -s ops/backup/age-recipient.txt || { echo "::error::Falta ops/backup/age-recipient.txt"; exit 1; }
+          grep -q '^age1' ops/backup/age-recipient.txt || { echo "::error::age-recipient.txt no tiene una llave pública age"; exit 1; }
+          test -n "$BACKUP_DATABASE_URL" || { echo "::error::Falta el secreto BACKUP_DATABASE_URL"; exit 1; }
+          test -n "$R2_BUCKET" || { echo "::error::Falta el secreto R2_BUCKET"; exit 1; }
+
+      - name: Install pg_dump 17 (PGDG) and age (Ubuntu, signed apt repos)
+        run: |
+          set -euo pipefail
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -sSfL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client-17 age >/dev/null
+          age --version
+
+      - name: Dump, encrypt and upload
+        env:
+          BACKUP_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+        run: |
+          set -euo pipefail
+          umask 077
+          name="control-diabetes-$(date -u +%Y%m%dT%H%M%SZ).dump.age"
+          /usr/lib/postgresql/17/bin/pg_dump "$BACKUP_DATABASE_URL" \
+              --format=custom --no-owner --no-privileges --enable-row-security \
+              --schema=public --schema=private \
+            | age --encrypt --recipients-file ops/backup/age-recipient.txt -o "$RUNNER_TEMP/$name"
+          test -s "$RUNNER_TEMP/$name"
+          aws s3 cp "$RUNNER_TEMP/$name" "s3://$R2_BUCKET/$name" \
+            --endpoint-url "https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com" --only-show-errors
+          rm -f "$RUNNER_TEMP/$name"
+          echo "Backup subido: $name"
