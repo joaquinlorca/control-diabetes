@@ -32,7 +32,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm format:check
-      - run: pnpm turbo run lint typecheck test --filter='!@cd/worker'
+      - run: pnpm turbo run lint typecheck test
       - name: Build apps/mcp
         run: pnpm --filter @cd/mcp build
         env:
