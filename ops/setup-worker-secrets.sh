@@ -45,6 +45,7 @@ step() { read -r -p "$1 [Enter para copiar]"; printf '%s' "$2" | pbcopy; echo " 
 step "1/3 contraseña de carelink_worker" "alter role carelink_worker with password '$(cat "$DIR/worker_db_password")';"
 step "2/3 contraseña de backup_reader"   "alter role backup_reader with password '$(cat "$DIR/backup_db_password")';"
 step "3/3 secreto HMAC del cron en Vault" "select vault.create_secret('$(cat "$DIR/sync_hmac")', 'sync_hmac_secret', 'pg_cron -> worker /sync');"
+read -r -p "Cuando hayas ejecutado la 3/3, aprieta Enter para borrar el portapapeles."
 printf '' | pbcopy
 echo
 echo "Copias locales en $DIR (chmod 600). Guarda kek_v1.b64 también en tu gestor de contraseñas:"
