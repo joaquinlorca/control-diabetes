@@ -33,3 +33,18 @@
 
 - Estimado: ~10 MB por usuario al año. Con 20 usuarios caben varios años en Free.
 - Los backups también contienen datos sensibles. Se tratan como producción y el borrado de cuenta queda pendiente en backups hasta que expiren (máx. 4 semanas); el aviso de privacidad lo informa.
+
+## Actualización (2026-12-13, Etapa 1)
+
+Precisiones del modelo, ya implementadas en las migraciones:
+
+- `consent_records (user_id, version, accepted_at)` es de solo inserción, y `consent_versions` es el catálogo de versiones publicadas. `profiles` ya no guarda el consentimiento.
+- `carelink_metric_snapshots (user_id, captured_at, time_in_range_pct, average_sg, below_pct, above_pct, source)` guarda las métricas de 24 h que entrega CareLink en cada sync (ADR-0015). ⚠️ El rango exacto de la ventana de CareLink no está verificado.
+- `device_events (user_id, ts, kind[low_glucose_suspend|auto_mode_status|calibration], suspended?)` guarda los marcadores de la bomba que no son insulina ni comida. La forma de `AUTO_MODE_STATUS` sigue pendiente (spike 0000), así que por ahora se guarda solo el evento.
+- `insulin_events.kind` ∈ {`auto_basal`, `auto_correction`, `manual_bolus`}.
+  - `auto_basal` son los microbolos de `AUTO_BASAL_DELIVERY`.
+  - Distinguir `meal_bolus` requiere cruzar con `meal_markers` y es análisis, así que se hace en `packages/analytics`.
+- `sync_runs` va en `private` (no en `public`): tiene IDs internos de cuenta y no aporta nada al usuario. `sync_state` sigue en `public`, de solo lectura para el usuario (frescura del dato).
+- **Retención de lecturas y eventos crudos de más de 1 año:** solo se borran los días que ya tienen su fila en `daily_summaries`. `daily_summaries` la llena `packages/analytics` (Etapa 2), para no duplicar cálculos en SQL. Mientras no exista la compactación, no se borra nada clínico. `pump_status_snapshots` y `carelink_metric_snapshots` se borran después de 1 año sin condición.
+- `debug_payloads` **no se implementa** en esta etapa: no hace falta y evita persistir JSON crudo.
+- **Borrado de cuenta:** CareLink es de solo lectura (ADR-0013), así que "dejar de seguir al paciente" queda como tarea manual del admin en `private.pending_unfollows`.

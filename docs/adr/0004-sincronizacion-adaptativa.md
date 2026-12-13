@@ -17,3 +17,10 @@
 - Con 20 usuarios mayormente en segundo plano son ~1.000 llamadas al día.
 - La lógica de "le toca" vive en el worker y se prueba con tests unitarios.
 - La frescura del dato se muestra siempre en la UI ("hace 12 min").
+
+## Actualización (2026-12-13, Etapa 1)
+
+- La lógica de "le toca" vive en SQL (`private.due_links()`) y no en Python, para que pg_cron no despierte al worker cuando no hay nada que hacer (ADR-0016). Se prueba con pgTAP.
+  - Margen de 30 s, para que un sync que terminó hace 4 min 45 s cuente como pendiente en el siguiente disparo.
+  - Se excluyen los vínculos en estado `needs_relogin`, `revoked` o `paused`, y las cuentas con un lease vigente.
+- El sync forzado desde el MCP (`get_current_status`, `get_highlights`) queda para la Etapa 2.
