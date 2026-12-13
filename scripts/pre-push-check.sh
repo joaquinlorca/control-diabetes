@@ -33,5 +33,12 @@ fi
 
 "$bin" version
 "$bin" git --redact --no-banner --exit-code 1 .
-"$bin" dir --redact --no-banner --exit-code 1 .
+# Like CI (fresh checkout): scan tracked + staged files only, not build output
+# such as .next/ or node_modules/.
+tree=$(mktemp -d)
+trap 'rm -rf "$tree"' EXIT
+git ls-files -z --cached | while IFS= read -r -d '' f; do
+  [ -f "$f" ] && { mkdir -p "$tree/$(dirname "$f")"; cp "$f" "$tree/$f"; }
+done
+"$bin" dir --redact --no-banner --exit-code 1 "$tree"
 echo "OK: sin secretos ni rutas prohibidas."
