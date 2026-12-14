@@ -45,6 +45,9 @@ export const Period = z.object({
   start: LocalDateTime,
   end: LocalDateTime,
   days: z.number(),
+  requested_start: LocalDateTime.optional().describe(
+    "Solo si el periodo pedido empezaba antes de que existieran datos: inicio pedido. start es entonces el inicio de la historia guardada, y las métricas y la cobertura se calculan desde ahí.",
+  ),
 });
 
 export const Metric = z.object({

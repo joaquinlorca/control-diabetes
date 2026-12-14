@@ -67,3 +67,8 @@
   - el % se estima ponderando por tiempo el `shield_state` de cada snapshot, con un máximo de 35 min por muestra;
   - `SAFE_BASAL` cuenta como SmartGuard (⚠️ no verificado con datos reales);
   - las causas de salida no se informan porque la forma de `AUTO_MODE_STATUS` no está verificada.
+
+## Cobertura e historia guardada (2026-12-14)
+
+- El servicio solo tiene datos desde que se vinculó la cuenta. Antes, un periodo de 14 días con 2 días de historia mostraba una cobertura de alrededor del 11 %, y el modelo advertía "datos incompletos" en casi todas las respuestas largas.
+- **Decisión:** si el periodo pedido empieza antes de la primera lectura guardada, las tools lo acotan al tramo con historia. `period.start` pasa a ser el inicio de la historia, `period.requested_start` guarda el inicio pedido y se agrega una nota ("Hay datos desde …"). Las métricas, la cobertura y los promedios diarios se calculan sobre ese tramo. Los huecos posteriores a la primera lectura siguen contando como faltantes.

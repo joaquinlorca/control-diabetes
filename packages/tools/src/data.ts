@@ -63,6 +63,8 @@ export interface DataSource {
   touch(requestSync: boolean): Promise<TouchResult>;
   readings(start: number, end: number): Promise<Reading[]>;
   latestReading(): Promise<Reading | null>;
+  /** Oldest stored reading (start of the history kept by the service), or null. */
+  firstReadingAt(): Promise<number | null>;
   insulin(start: number, end: number): Promise<InsulinEvent[]>;
   deviceEvents(start: number, end: number): Promise<DeviceEvent[]>;
   meals(start: number, end: number): Promise<Meal[]>;

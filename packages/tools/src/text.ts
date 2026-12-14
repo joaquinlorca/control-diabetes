@@ -36,6 +36,8 @@ export const NOTES = {
     "TIR, promedio, % bajo y % alto de las últimas 24 h vienen de CareLink tal cual (la ventana exacta que usa CareLink no está verificada). El resto lo calcula este servicio.",
   carelinkRange:
     "CareLink calcula su TIR con su propio rango (70-180 mg/dL en la 780G, no verificado); tu rango objetivo configurado es distinto.",
+  historyStart: (from: string) =>
+    `Hay datos desde ${from}: el periodo se acotó a ese tramo y la cobertura se calcula solo sobre él.`,
   limitedHistory:
     "El servicio guarda datos desde que se vinculó la cuenta; antes de eso no hay lecturas.",
   smartguardEstimate:

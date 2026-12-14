@@ -31,3 +31,10 @@
 
 - ⚠️ **No verificado:** que los timestamps de `sgs`/`markers` sigan el reloj del **teléfono** y no el de la bomba. Si la bomba tiene su hora sin ajustar, el chequeo cruzado lo mostrará. Hay que revisarlo en el próximo cambio de hora (3/4 de abril de 2027).
 - Si un día hubo que corregir, los datos guardados se pueden reconvertir, porque la regla es determinista. Los duplicados desplazados en 1 h quedarían en la misma PK `(user_id, ts)` solo si coinciden por casualidad, así que habría que limpiarlos a mano.
+
+## Corrección (2026-12-14): los markers se desplazan 1-2 s entre payloads
+
+- **Verificado con datos reales:** el `timestamp` de un mismo marker (`INSULIN`, `AUTO_BASAL_DELIVERY`, `MEAL` y eventos del dispositivo) puede cambiar 1-2 s de un payload a otro. En cambio, los `sgs` llegan siempre en el segundo `:00`. Como la PK de `insulin_events`, `meal_markers` y `device_events` incluye `ts`, cada sync volvía a insertar los mismos eventos y los conteos y totales de insulina y carbohidratos crecían sin parar.
+- **Decisión:** el worker trata como el mismo evento una fila existente con la misma clave salvo `ts` (`user_id` y `kind`, o solo `user_id` en las comidas) que esté a ±30 s (`MARKER_TS_TOLERANCE_S`). Actualiza sus valores y mantiene su `ts`; solo inserta si no hay ninguna. Dos eventos reales del mismo tipo nunca están tan cerca: la basal automática va cada 5 min. En los datos reales no había ningún par entre 30 s y 2 min.
+- No se usa un id de CareLink porque no hay ninguno verificado en los markers.
+- La migración `20261214180000_dedupe_marker_events` borra los duplicados ya guardados: de cada grupo a menos de 30 s, conserva la fila más reciente. Hay un test de regresión que sincroniza el mismo payload desplazado 1 s y verifica que los conteos no cambian.

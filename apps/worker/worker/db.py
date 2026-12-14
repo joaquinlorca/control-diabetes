@@ -226,21 +226,44 @@ def _upsert(conn: Conn, rows: Sequence[Row]) -> int:
     model = type(rows[0])
     cols = list(model.model_fields)
     schema, table = model.table.split(".")
+    tbl = sql.Identifier(schema, table)
     updates = [c for c in cols if c not in model.conflict]
-    query = sql.SQL("insert into {tbl} ({cols}) values ({vals}) on conflict ({conflict}) do {action}").format(
-        tbl=sql.Identifier(schema, table),
+    set_updates = sql.SQL(", ").join(sql.SQL("{c} = excluded.{c}").format(c=sql.Identifier(c)) for c in updates)
+    upsert = sql.SQL("insert into {tbl} ({cols}) {source} on conflict ({conflict}) do {action}").format(
+        tbl=tbl,
         cols=sql.SQL(", ").join(map(sql.Identifier, cols)),
-        vals=sql.SQL(", ").join(sql.Placeholder() * len(cols)),
+        source=(
+            sql.SQL("select {vals} where not exists (select 1 from near)")
+            if model.ts_tolerance_s
+            else sql.SQL("values ({vals})")
+        ).format(vals=sql.SQL(", ").join(sql.Placeholder(c) for c in cols)),
         conflict=sql.SQL(", ").join(map(sql.Identifier, model.conflict)),
-        action=(
-            sql.SQL("update set ")
-            + sql.SQL(", ").join(sql.SQL("{c} = excluded.{c}").format(c=sql.Identifier(c)) for c in updates)
-            if updates
-            else sql.SQL("nothing")
-        ),
+        action=sql.SQL("update set ") + set_updates if updates else sql.SQL("nothing"),
     )
+    query = upsert
+    if model.ts_tolerance_s:
+        # Same event already stored with a slightly different ts: refresh its
+        # values and keep its ts; only insert when there is none.
+        keys = [c for c in model.conflict if c != "ts"]
+        match = sql.SQL(" and ").join(
+            [sql.SQL("{c} = {p}").format(c=sql.Identifier(c), p=sql.Placeholder(c)) for c in keys]
+            + [
+                sql.SQL(
+                    "ts between {ts} - make_interval(secs => {tol}) and {ts} + make_interval(secs => {tol})"
+                ).format(ts=sql.Placeholder("ts"), tol=sql.Literal(model.ts_tolerance_s))
+            ]
+        )
+        set_values = sql.SQL(", ").join(
+            sql.SQL("{c} = {p}").format(c=sql.Identifier(c), p=sql.Placeholder(c)) for c in updates
+        )
+        near = (
+            sql.SQL("update {tbl} set {set} where {match} returning 1").format(tbl=tbl, set=set_values, match=match)
+            if updates
+            else sql.SQL("select 1 from {tbl} where {match}").format(tbl=tbl, match=match)
+        )
+        query = sql.SQL("with near as ({near}) {upsert}").format(near=near, upsert=upsert)
     with conn.cursor() as cur:
-        cur.executemany(query, [tuple(getattr(r, c) for c in cols) for r in rows])
+        cur.executemany(query, [{c: getattr(r, c) for c in cols} for r in rows])
     return len(rows)
 
 

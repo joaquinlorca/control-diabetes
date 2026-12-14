@@ -50,6 +50,12 @@ export class FakeData implements DataSource {
   async latestReading() {
     return [...this.readingsList].sort((a, b) => b.ts - a.ts)[0] ?? null;
   }
+  async firstReadingAt() {
+    return this.readingsList.reduce<number | null>(
+      (m, r) => (m === null || r.ts < m ? r.ts : m),
+      null,
+    );
+  }
   async insulin(s: number, e: number) {
     return within(this.insulinList, s, e);
   }

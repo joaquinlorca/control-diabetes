@@ -71,6 +71,29 @@ describe("resolvePeriod", () => {
 });
 
 describe("tools over synthetic data", () => {
+  it("long periods are clipped to the stored history instead of counting it as missing", async () => {
+    const d = new FakeData();
+    d.readingsList = syntheticDays(2);
+    for (const tool of [getGlucoseSummary, findEventsTool, getInsulinBreakdown]) {
+      const out = (await executeTool(tool, { period: "14d" }, ctxFor(d))) as Out;
+      expect(out.period.requested_start, tool.name).toBe("2026-11-29T12:00:00-03:00");
+      expect(out.period.days, tool.name).toBe(2);
+      expect(out.notes.join(" "), tool.name).toMatch(/Hay datos desde/);
+    }
+    const summary = (await executeTool(getGlucoseSummary, { period: "14d" }, ctxFor(d))) as Out;
+    expect(summary.coverage.coverage_pct).toBe(100);
+    expect(summary.coverage.sufficient_data).toBe(true);
+    const cmp = (await executeTool(
+      comparePeriodsTool,
+      { a: { period: "14d" }, b: { period: "24h" } },
+      ctxFor(d),
+    )) as Out;
+    expect(cmp.a.coverage.coverage_pct).toBe(100);
+    expect(cmp.b.period.requested_start).toBeUndefined();
+    const full = (await executeTool(getGlucoseSummary, {}, ctxFor(dataWithHistory()))) as Out;
+    expect(full.period.requested_start).toBeUndefined();
+  });
+
   it("get_glucose_summary computes 14-day metrics marked as calculated", async () => {
     const d = dataWithHistory();
     const out = (await executeTool(getGlucoseSummary, {}, ctxFor(d))) as Out;
