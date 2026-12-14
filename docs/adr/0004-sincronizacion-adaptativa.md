@@ -24,3 +24,8 @@
   - Margen de 30 s, para que un sync que terminó hace 4 min 45 s cuente como pendiente en el siguiente disparo.
   - Se excluyen los vínculos en estado `needs_relogin`, `revoked` o `paused`, y las cuentas con un lease vigente.
 - El sync forzado desde el MCP (`get_current_status`, `get_highlights`) queda para la Etapa 2.
+
+## Actualización (2026-12-13, Etapa 2)
+
+- El sync forzado desde el MCP **no** usa un secreto MCP→worker. `apps/mcp` llama la RPC `public.mcp_touch()` con el JWT del usuario: registra `last_seen_at` y, si corresponde, marca el vínculo como pendiente y despierta al worker por pg_net. Detalle en el ADR-0019.
+- `get_current_status` fuerza el sync si el último dato tiene más de 5 min, como máximo una vez cada 2 min por usuario.

@@ -86,3 +86,15 @@ jobs:
         run: |
           uv sync --locked
           uv run pytest
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - name: MCP integration (user A never sees user B; tools/call end to end)
+        run: |
+          pnpm install --frozen-lockfile
+          eval "$(cd packages/db && supabase status -o env | grep -E '^(API_URL|PUBLISHABLE_KEY|SERVICE_ROLE_KEY)=')"
+          export IT_SUPABASE_URL="$API_URL" IT_PUBLISHABLE_KEY="$PUBLISHABLE_KEY" IT_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY"
+          pnpm --filter @cd/tools exec vitest run src/__tests__/rls.integration.test.ts
+          pnpm --filter @cd/mcp exec vitest run src/lib/mcp-call.integration.test.ts

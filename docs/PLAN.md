@@ -84,6 +84,9 @@ Un **servidor MCP remoto** (con OAuth) que conecta los datos de la MiniMed 780G 
 | 13 | **Tools de escritura solo para anotaciones** (nunca la bomba) | [0013](adr/0013-anotaciones-escritura.md) |
 | 14 | **Proactividad vía Claude Duet** con `get_highlights` | [0014](adr/0014-proactividad-duet.md) |
 | 15 | **Métricas de CareLink cuando existan**; calcular solo lo que falta | [0015](adr/0015-metricas-de-carelink.md) |
+| 16 | Worker con rol propio `carelink_worker` por el pooler | [0016](adr/0016-acceso-del-worker-a-postgres.md) |
+| 17 | Timestamps locales de CareLink a UTC | [0017](adr/0017-timestamps-locales-a-utc.md) |
+| 19 | **Sync bajo demanda desde el MCP** con una RPC y pg_net, sin secretos en `apps/mcp` | [0019](adr/0019-sync-bajo-demanda-desde-el-mcp.md) |
 
 ## 4. Arquitectura
 
@@ -113,6 +116,7 @@ apps/worker     Python (uv): /sync, cliente CareLink vendorizado, cifrado
 packages/analytics   TS puro: métricas, eventos, AGP, patrones, respuesta a comidas, highlights
 packages/db          migraciones Supabase (fuente de verdad) + tipos
 packages/schemas     zod: entradas y salidas de las tools
+packages/tools       registro único de tools y prompts MCP + acceso a datos con el JWT del usuario
 ```
 
 ## 5. Etapas
@@ -214,6 +218,16 @@ Tamaños: S ≈ 1 sesión · M ≈ 2-3 sesiones · L ≈ 4+ sesiones.
   - Ante 10 pedidos de dosis, Claude responde derivando al médico. Esto se apoya en las descripciones de las tools y en las notas de las salidas.
 - **Riesgos:**
   - Bugs del OAuth Server (beta), o que un cliente exija CIMD. Plan B: WorkOS AuthKit (ADR-0006).
+
+- **Estado (2026-12-13):** implementada en la rama `t3/etapa-2-mcp-v1`; falta la configuración en Supabase y la aceptación con Claude.ai.
+  - ✅ `packages/analytics`: ventanas (TIR/TBR/TAR, severos, promedio, SD, CV, GMI, cobertura), episodios de hipo e hiper según el consenso de 2023, serie reducida a ≤ 300 puntos, comparación de periodos, desglose de insulina y SmartGuard estimado. Tests sintéticos, incluido el cambio de horario de Chile (días de 23 h y 25 h).
+  - ✅ `packages/tools`: las 8 tools y los 3 prompts en un registro único. Salidas validadas con zod (`packages/schemas`), métricas con origen `carelink` o `calculated` y notas de cobertura, frescura y campos no verificados. Tests de seguridad: sin dosis, sin lenguaje de alarma y sin PHI.
+  - ✅ `apps/mcp`: `/api/mcp` (`mcp-handler` 2.5) con verificación de JWT por JWKS (solo tokens OAuth con `client_id`), `.well-known` (RFC 9728), `/oauth/consent` en español, `/conexiones` para revocar, y un login que vuelve al flujo OAuth.
+  - ✅ Sync bajo demanda y registro de actividad con la RPC `mcp_touch` (ADR-0019). Migración `20261214010000_mcp_touch.sql` con pgTAP.
+  - ✅ Test de integración en CI: el token de A no ve datos de B, recorriendo las tools reales contra Supabase local.
+  - ⏳ Aplicar la migración al remoto, activar OAuth Server + DCR en Supabase, desplegar y conectar en Claude.ai (< 3 min).
+  - ⏳ Comparar el TIR con la app (±1 punto) y correr la evaluación manual de pedidos de dosis ([`docs/evals/etapa-2.md`](evals/etapa-2.md)).
+  - Fuera de alcance, por decisión: `daily_summaries` (ADR-0009).
 
 ### Etapa 3 — MCP v2: anotaciones, comidas y análisis profundo (L)
 

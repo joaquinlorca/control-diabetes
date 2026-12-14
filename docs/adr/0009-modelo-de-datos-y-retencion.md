@@ -48,3 +48,10 @@ Precisiones del modelo, ya implementadas en las migraciones:
 - **Retención de lecturas y eventos crudos de más de 1 año:** solo se borran los días que ya tienen su fila en `daily_summaries`. `daily_summaries` la llena `packages/analytics` (Etapa 2), para no duplicar cálculos en SQL. Mientras no exista la compactación, no se borra nada clínico. `pump_status_snapshots` y `carelink_metric_snapshots` se borran después de 1 año sin condición.
 - `debug_payloads` **no se implementa** en esta etapa: no hace falta y evita persistir JSON crudo.
 - **Borrado de cuenta:** CareLink es de solo lectura (ADR-0013), así que "dejar de seguir al paciente" queda como tarea manual del admin en `private.pending_unfollows`.
+
+## Actualización (2026-12-13, Etapa 2)
+
+- **`daily_summaries` queda fuera de la Etapa 2**, por decisión del usuario.
+  - Las tools calculan las ventanas de varios días al vuelo desde `glucose_readings`, leyendo en páginas de 1.000 filas porque es el `max_rows` de PostgREST; 90 días son ~26.000 lecturas.
+  - No bloquea nada: la retención no borra datos clínicos de días sin resumen, y el primer borrado posible es dentro de un año.
+- Se retoma cuando haga falta: rendimiento con ventanas largas, varios usuarios, o antes de que se cumpla el primer año de datos. El cálculo seguirá en `packages/analytics` (`ANALYTICS_VERSION`).
