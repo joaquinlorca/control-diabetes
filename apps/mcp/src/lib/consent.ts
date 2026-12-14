@@ -12,3 +12,26 @@ export const CONSENT_POINTS: readonly string[] = [
   "Mis datos se guardan con datos mínimos: las lecturas y eventos crudos se conservan 1 año; los resúmenes diarios, mientras exista mi cuenta. El JSON crudo de CareLink no se guarda.",
   "Puedo borrar mi cuenta y todos mis datos en cualquier momento desde /cuenta. Las copias de seguridad cifradas se eliminan solas en un máximo de 28 días.",
 ];
+
+interface ConsentReader {
+  from(table: "consent_records"): {
+    select(columns: "version"): {
+      order(
+        column: "accepted_at",
+        opts: { ascending: boolean },
+      ): {
+        limit(n: number): PromiseLike<{ data: { version: string }[] | null }>;
+      };
+    };
+  };
+}
+
+/** Whether the signed-in user accepted the current consent version (RLS: own rows only). */
+export async function hasCurrentConsent(supabase: ConsentReader): Promise<boolean> {
+  const { data } = await supabase
+    .from("consent_records")
+    .select("version")
+    .order("accepted_at", { ascending: false })
+    .limit(1);
+  return data?.[0]?.version === CONSENT_VERSION;
+}

@@ -383,6 +383,7 @@ export type Database = {
           last_seen_at: string | null
           last_synced_at: string | null
           status: string
+          sync_requested_at: string | null
           updated_at: string
           user_id: string
         }
@@ -391,6 +392,7 @@ export type Database = {
           last_seen_at?: string | null
           last_synced_at?: string | null
           status?: string
+          sync_requested_at?: string | null
           updated_at?: string
           user_id: string
         }
@@ -399,6 +401,7 @@ export type Database = {
           last_seen_at?: string | null
           last_synced_at?: string | null
           status?: string
+          sync_requested_at?: string | null
           updated_at?: string
           user_id?: string
         }
@@ -410,6 +413,7 @@ export type Database = {
     }
     Functions: {
       delete_my_account: { Args: never; Returns: undefined }
+      mcp_touch: { Args: { p_request_sync?: boolean }; Returns: Json }
       record_consent: { Args: { p_version: string }; Returns: string }
     }
     Enums: {

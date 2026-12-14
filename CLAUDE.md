@@ -32,6 +32,7 @@ Servidor **MCP remoto** para personas con diabetes que usan la Medtronic MiniMed
 - `packages/analytics`: la **única** implementación de las métricas que calculamos nosotros (ventanas de varios días, GMI, CV, eventos, AGP, patrones, respuesta a comidas, stats de la 780G y highlights). Si CareLink ya entrega una métrica para la ventana pedida, se usa la de CareLink y no se recalcula (ADR-0015). Son funciones puras, deterministas y con tests.
 - `packages/db`: migraciones de Supabase (fuente de verdad del esquema) y tipos generados.
 - `packages/schemas`: contratos zod de las salidas de analytics y de las tools.
+- `packages/tools`: el registro único de tools y prompts MCP, con el acceso a datos mediante el JWT del usuario (RLS). `apps/mcp` solo lo monta.
 - **Las tools viven en un único registro**, que se puede reutilizar si algún día hay una web. No dupliques lógica de análisis. Las descripciones de las tools son parte del producto: deben estar escritas para agentes (Claude o Duet).
 
 ## Convenciones

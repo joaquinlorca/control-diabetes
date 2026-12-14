@@ -23,3 +23,26 @@
 - **Plan B documentado:** la opción 2 si aparecen bugs bloqueantes o si un cliente clave exige CIMD. El esquema usa `auth.uid()` en RLS mediante una función envoltorio `app.current_user_id()` para facilitar ese cambio.
 - La revocación de conexiones MCP se muestra en "Conexiones activas".
 - Si Supabase añade CIMD, se activa.
+
+## Implementación (2026-12-13, Etapa 2)
+
+Verificado en la documentación de Supabase (OAuth 2.1 Server, beta) y en `@supabase/auth-js` 2.120:
+
+- **Endpoints:** autorización `/auth/v1/oauth/authorize`, token `/auth/v1/oauth/token`, JWKS `/auth/v1/.well-known/jwks.json` y discovery RFC 8414 en `/.well-known/oauth-authorization-server/auth/v1`. El issuer es `https://<ref>.supabase.co/auth/v1`.
+- **Access token:** es un JWT normal de Supabase (`aud = authenticated`, `role = authenticated`, `sub` = usuario) con un claim extra, `client_id`. Tiene el mismo acceso que una sesión: RLS es lo que limita.
+- **Llaves de firma:** el proyecto ya firma con ES256 (JWKS público verificado). El MCP valida localmente con `jose`, sin el secreto JWT.
+- **API de la página de consentimiento:** `supabase.auth.oauth.getAuthorizationDetails / approveAuthorization / denyAuthorization`. Para `/conexiones`: `listGrants / revokeGrant`.
+- **Scopes:** solo `openid`, `email`, `profile` y `phone`. No hay scopes propios, así que el permiso efectivo lo dan RLS y las tools de solo lectura.
+
+Decisiones de implementación:
+
+- `/api/mcp` solo acepta tokens con `client_id` (emitidos a un cliente OAuth), firmados con el JWKS del proyecto, del issuer correcto, `aud = authenticated`, `role = authenticated` y usuario no anónimo. Un token de sesión de la mini web no sirve en el MCP. Hay tests con llaves sintéticas.
+- `withMcpAuth` responde 401 con `resource_metadata` apuntando a `/.well-known/oauth-protected-resource/api/mcp` (RFC 9728). También se publican `/.well-known/oauth-protected-resource` y una copia de la metadata del servidor de autorización en `/.well-known/oauth-authorization-server`, para clientes de la época 2025-03.
+- Flujo de `/oauth/consent`:
+  1. si no hay sesión, envía a `/login` y guarda el destino en una cookie `httpOnly` de 15 min, para no agregar query strings a la lista de redirect URLs de Supabase;
+  2. si falta el consentimiento versionado, envía a `/consentimiento`;
+  3. después muestra la pantalla de autorización en español.
+- `/conexiones` lista y revoca autorizaciones.
+- **DCR:** se activa en el panel de Supabase (Authentication → OAuth Server), con la ruta de autorización `/oauth/consent` y el Site URL apuntando al proyecto `mcp`. Es una acción manual del admin.
+- ⚠️ No verificado todavía: que Claude.ai complete el flujo con DCR contra el OAuth Server de Supabase. Se prueba al conectar el conector (aceptación de la Etapa 2).
+- **Endurecimiento:** como el token OAuth tiene los mismos derechos que una sesión, `delete_my_account()` y `record_consent()` rechazan llamadas con `client_id` (función `app.is_oauth_client()`, migración `20261214004141`). Así, ni un conector ni quien obtenga su token puede borrar la cuenta ni aceptar el consentimiento en nombre de la persona: ambas acciones son solo web. Hay tests pgTAP. Las escrituras de anotaciones (Etapa 3) sí se permitirán desde el conector (ADR-0013).

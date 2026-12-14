@@ -40,3 +40,30 @@
 - **Etapa 4:** se suma `get_highlights` (ADR-0014).
 - **Prompts MCP en español:** "¿Cómo estuvo mi día?", "Compara semanas" y "Prepárame para el médico".
 - **Las descripciones de las tools son parte del producto:** deben estar escritas para que un agente como Duet sepa cuándo llamarlas, y deben recordar que nunca se sugieren dosis.
+
+## Implementación (2026-12-13, Etapa 2)
+
+- **Versiones:** `mcp-handler` 2.5.0 sobre el SDK MCP v2 (`@modelcontextprotocol/server` 2.5.0). Sirve la spec 2026-07-28 de forma nativa y cae a Streamable HTTP sin estado para clientes 2025. `inputSchema` y `outputSchema` son esquemas zod 4 completos.
+- **Registro único en `packages/tools`:**
+  - las 8 tools y los 3 prompts, con sus descripciones;
+  - una interfaz `DataSource`, implementada sobre Supabase con el JWT del usuario.
+  - `apps/mcp` solo monta el registro y verifica el token. Una web futura podría reutilizar `packages/tools` tal cual.
+- **Contratos:** las entradas y salidas viven en `packages/schemas/src/tools.ts`. Cada salida se valida contra su `outputSchema` antes de salir, y una violación del contrato es un bug que nunca llega al LLM.
+- **Salidas:**
+  - JSON con claves en inglés `snake_case` y notas en español;
+  - timestamps ISO 8601 con el offset local del perfil;
+  - cada métrica de glucosa trae `{ value, source }`, con `source` igual a `carelink` o `calculated` (ADR-0015);
+  - todas incluyen `notes` (cobertura, frescura y campos no verificados) y `disclaimer` (no recomienda dosis; no es un sistema de alertas).
+- **Anotaciones:** todas las tools son `readOnlyHint: true`, `destructiveHint: false` e `idempotentHint: true`. También tienen `instructions` de servidor en español con los límites del producto.
+- **Prompts:** `como_estuvo_mi_dia`, `comparar_semanas` y `preparar_consulta`.
+- **Logs:** lista de campos permitidos (`tool`, `outcome`, `duration_ms`, `error_code`). Nunca tokens, IDs ni valores clínicos.
+- **Entradas:** los periodos son `period` (24h, today, yesterday, 7d, 14d, 30d o 90d) o `start_date`/`end_date` en días locales, con un máximo de 90 días. Se rechazan parámetros desconocidos.
+- **Definiciones de `packages/analytics`:**
+  - % por lecturas; CV con desviación poblacional; GMI de Bergenstal 2018;
+  - episodios con ≥ 15 min fuera del umbral y fin tras 15 min de vuelta (consenso 2023);
+  - hipo bajo el límite inferior del rango del perfil; hiper sobre 250 por defecto, o 180 si se pide;
+  - cobertura suficiente desde 70 % de las lecturas.
+- **SmartGuard:**
+  - el % se estima ponderando por tiempo el `shield_state` de cada snapshot, con un máximo de 35 min por muestra;
+  - `SAFE_BASAL` cuenta como SmartGuard (⚠️ no verificado con datos reales);
+  - las causas de salida no se informan porque la forma de `AUTO_MODE_STATUS` no está verificada.

@@ -1,12 +1,15 @@
 import { redirect } from "next/navigation";
-import { CONSENT_POINTS, CONSENT_VERSION } from "@/lib/consent";
+import { CONSENT_POINTS, CONSENT_VERSION, hasCurrentConsent } from "@/lib/consent";
+import { safeNext, withNext } from "@/lib/next-path";
 import { supabaseServer } from "@/lib/supabase/server";
 
-async function accept() {
+async function accept(formData: FormData) {
   "use server";
+  const next = safeNext(String(formData.get("next") ?? ""));
   const supabase = await supabaseServer();
   const { error } = await supabase.rpc("record_consent", { p_version: CONSENT_VERSION });
-  redirect(error ? "/consentimiento?e=1" : "/consentimiento?ok=1");
+  if (error) redirect(withNext("/consentimiento", next) + (next ? "&e=1" : "?e=1"));
+  redirect(next ?? "/consentimiento?ok=1");
 }
 
 export default async function Consent({
@@ -18,14 +21,11 @@ export default async function Consent({
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
   const params = await searchParams;
-  const { data: records } = await supabase
-    .from("consent_records")
-    .select("version, accepted_at")
-    .order("accepted_at", { ascending: false })
-    .limit(1);
-  const current = records?.[0]?.version === CONSENT_VERSION;
+  const next = safeNext(params.next);
+  if (!user) redirect(withNext("/login", next));
+  const current = await hasCurrentConsent(supabase);
+  if (current && next) redirect(next);
 
   return (
     <main>
@@ -40,12 +40,13 @@ export default async function Consent({
         <p>Aceptaste esta versión. Puedes cerrar esta página.</p>
       ) : (
         <form action={accept}>
+          <input type="hidden" name="next" value={next ?? ""} />
           <button type="submit">Acepto</button>
         </form>
       )}
       {params.e ? <p>No se pudo guardar. Intenta de nuevo.</p> : null}
       <p>
-        <a href="/cuenta">Mi cuenta</a>
+        <a href="/conexiones">Conexiones activas</a> · <a href="/cuenta">Mi cuenta</a>
       </p>
     </main>
   );

@@ -2,6 +2,8 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // Workspace packages ship TypeScript sources.
+  transpilePackages: ["@cd/tools", "@cd/analytics", "@cd/schemas", "@cd/db"],
   async headers() {
     return [
       {
