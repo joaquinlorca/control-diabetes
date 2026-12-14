@@ -914,6 +914,12 @@
         "type": "timestamptz",
         "nullable": false,
         "has_default": true
+      },
+      {
+        "name": "sync_requested_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "has_default": false
       }
     ]
   }
