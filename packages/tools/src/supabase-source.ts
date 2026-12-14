@@ -1,0 +1,241 @@
+/**
+ * DataSource over Supabase, authenticated with the end user's JWT. RLS limits
+ * every query to that user (ADR-0006, ADR-0016); there is no service role here.
+ */
+
+import type { Database } from "@cd/db";
+import type { DeviceEvent, InsulinEvent, PumpSnapshot, Reading } from "@cd/analytics";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import type {
+  CarelinkMetrics,
+  DataSource,
+  Meal,
+  Profile,
+  StatusSnapshot,
+  SyncInfo,
+  SyncStatus,
+  TouchResult,
+} from "./data";
+
+type Client = SupabaseClient<Database>;
+
+/** PostgREST caps responses at max_rows (1000 on Supabase): read in pages. */
+const PAGE = 1000;
+const SNAPSHOT_LOOKBACK_MS = 35 * 60_000;
+const SYNC_STATUSES: readonly SyncStatus[] = [
+  "pending",
+  "ok",
+  "error",
+  "needs_relogin",
+  "revoked",
+  "paused",
+];
+
+/** Generic failure without row data (never log or return query payloads). */
+export class DataAccessError extends Error {
+  constructor(public readonly code: string) {
+    super(`data_access_error:${code}`);
+  }
+}
+
+export function userClient(url: string, publishableKey: string, accessToken: string): Client {
+  return createClient<Database>(url, publishableKey, {
+    global: { headers: { Authorization: `Bearer ${accessToken}` } },
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+  });
+}
+
+const ms = (iso: string) => Date.parse(iso);
+const iso = (t: number) => new Date(t).toISOString();
+const num = (v: unknown): number | null => (v === null || v === undefined ? null : Number(v));
+
+interface Result {
+  data: unknown;
+  error: { code?: string } | null;
+}
+
+function check<R extends Result>(res: R): NonNullable<R["data"]> | null {
+  if (res.error) throw new DataAccessError(res.error.code ?? "unknown");
+  return (res.data ?? null) as NonNullable<R["data"]> | null;
+}
+
+export class SupabaseDataSource implements DataSource {
+  constructor(private readonly db: Client) {}
+
+  private async paged<T>(
+    fetchPage: (
+      from: number,
+      to: number,
+    ) => PromiseLike<{ data: T[] | null; error: { code?: string } | null }>,
+  ): Promise<T[]> {
+    const out: T[] = [];
+    for (let from = 0; ; from += PAGE) {
+      const rows = check(await fetchPage(from, from + PAGE - 1)) ?? [];
+      out.push(...rows);
+      if (rows.length < PAGE) return out;
+    }
+  }
+
+  async profile(): Promise<Profile> {
+    const row = check(
+      await this.db.from("profiles").select("timezone, target_low, target_high").maybeSingle(),
+    );
+    return row
+      ? { timezone: row.timezone, targetLow: row.target_low, targetHigh: row.target_high }
+      : { timezone: "America/Santiago", targetLow: 70, targetHigh: 180 };
+  }
+
+  async syncInfo(): Promise<SyncInfo> {
+    const row = check(
+      await this.db.from("sync_state").select("status, last_synced_at").maybeSingle(),
+    );
+    if (!row) return { status: "unknown", lastSyncedAt: null };
+    const status = SYNC_STATUSES.includes(row.status as SyncStatus)
+      ? (row.status as SyncStatus)
+      : "unknown";
+    return { status, lastSyncedAt: row.last_synced_at ? ms(row.last_synced_at) : null };
+  }
+
+  async touch(requestSync: boolean): Promise<TouchResult> {
+    const data = check(await this.db.rpc("mcp_touch", { p_request_sync: requestSync })) as {
+      requested?: boolean;
+    } | null;
+    return { requested: data?.requested === true };
+  }
+
+  async readings(start: number, end: number): Promise<Reading[]> {
+    const rows = await this.paged((from, to) =>
+      this.db
+        .from("glucose_readings")
+        .select("ts, mg_dl")
+        .gte("ts", iso(start))
+        .lt("ts", iso(end))
+        .order("ts")
+        .range(from, to),
+    );
+    return rows.map((r) => ({ ts: ms(r.ts), mgDl: r.mg_dl }));
+  }
+
+  async latestReading(): Promise<Reading | null> {
+    const row = check(
+      await this.db
+        .from("glucose_readings")
+        .select("ts, mg_dl")
+        .order("ts", { ascending: false })
+        .limit(1)
+        .maybeSingle(),
+    );
+    return row ? { ts: ms(row.ts), mgDl: row.mg_dl } : null;
+  }
+
+  async insulin(start: number, end: number): Promise<InsulinEvent[]> {
+    const rows = await this.paged((from, to) =>
+      this.db
+        .from("insulin_events")
+        .select("ts, kind, units")
+        .gte("ts", iso(start))
+        .lt("ts", iso(end))
+        .order("ts")
+        .range(from, to),
+    );
+    return rows.map((r) => ({
+      ts: ms(r.ts),
+      kind: r.kind as InsulinEvent["kind"],
+      units: Number(r.units),
+    }));
+  }
+
+  async deviceEvents(start: number, end: number): Promise<DeviceEvent[]> {
+    const rows = await this.paged((from, to) =>
+      this.db
+        .from("device_events")
+        .select("ts, kind, suspended")
+        .gte("ts", iso(start))
+        .lt("ts", iso(end))
+        .order("ts")
+        .range(from, to),
+    );
+    return rows.map((r) => ({
+      ts: ms(r.ts),
+      kind: r.kind as DeviceEvent["kind"],
+      suspended: r.suspended,
+    }));
+  }
+
+  async meals(start: number, end: number): Promise<Meal[]> {
+    const rows = await this.paged((from, to) =>
+      this.db
+        .from("meal_markers")
+        .select("ts, carbs_g")
+        .gte("ts", iso(start))
+        .lt("ts", iso(end))
+        .order("ts")
+        .range(from, to),
+    );
+    return rows.map((r) => ({ ts: ms(r.ts), carbsG: r.carbs_g }));
+  }
+
+  async snapshots(start: number, end: number): Promise<PumpSnapshot[]> {
+    const rows = await this.paged((from, to) =>
+      this.db
+        .from("pump_status_snapshots")
+        .select("captured_at, shield_state")
+        .gte("captured_at", iso(start - SNAPSHOT_LOOKBACK_MS))
+        .lt("captured_at", iso(end))
+        .order("captured_at")
+        .range(from, to),
+    );
+    return rows.map((r) => ({ capturedAt: ms(r.captured_at), shieldState: r.shield_state }));
+  }
+
+  async latestSnapshot(): Promise<StatusSnapshot | null> {
+    const r = check(
+      await this.db
+        .from("pump_status_snapshots")
+        .select(
+          "captured_at, last_sg_mg_dl, last_sg_at, last_sg_trend, active_insulin_units, shield_state, readiness_state, sensor_state, sensor_remaining_min, reservoir_units, reservoir_pct, pump_battery_pct, pump_suspended, pump_comm_ok, conduit_battery_pct, conduit_in_range",
+        )
+        .order("captured_at", { ascending: false })
+        .limit(1)
+        .maybeSingle(),
+    );
+    if (!r) return null;
+    return {
+      capturedAt: ms(r.captured_at),
+      lastSgMgDl: r.last_sg_mg_dl,
+      lastSgAt: r.last_sg_at ? ms(r.last_sg_at) : null,
+      lastSgTrend: r.last_sg_trend,
+      activeInsulinUnits: num(r.active_insulin_units),
+      shieldState: r.shield_state,
+      readinessState: r.readiness_state,
+      sensorState: r.sensor_state,
+      sensorRemainingMin: r.sensor_remaining_min,
+      reservoirUnits: num(r.reservoir_units),
+      reservoirPct: r.reservoir_pct,
+      pumpBatteryPct: r.pump_battery_pct,
+      pumpSuspended: r.pump_suspended,
+      pumpCommOk: r.pump_comm_ok,
+      conduitBatteryPct: r.conduit_battery_pct,
+      conduitInRange: r.conduit_in_range,
+    };
+  }
+
+  async latestCarelinkMetrics(): Promise<CarelinkMetrics | null> {
+    const r = check(
+      await this.db
+        .from("carelink_metric_snapshots")
+        .select("captured_at, time_in_range_pct, average_sg, below_pct, above_pct")
+        .order("captured_at", { ascending: false })
+        .limit(1)
+        .maybeSingle(),
+    );
+    if (!r) return null;
+    return {
+      capturedAt: ms(r.captured_at),
+      timeInRangePct: num(r.time_in_range_pct),
+      averageSg: num(r.average_sg),
+      belowPct: num(r.below_pct),
+      abovePct: num(r.above_pct),
+    };
+  }
+}
