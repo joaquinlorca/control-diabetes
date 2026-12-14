@@ -128,6 +128,18 @@ export class SupabaseDataSource implements DataSource {
     return row ? { ts: ms(row.ts), mgDl: row.mg_dl } : null;
   }
 
+  async firstReadingAt(): Promise<number | null> {
+    const row = check(
+      await this.db
+        .from("glucose_readings")
+        .select("ts")
+        .order("ts", { ascending: true })
+        .limit(1)
+        .maybeSingle(),
+    );
+    return row ? ms(row.ts) : null;
+  }
+
   async insulin(start: number, end: number): Promise<InsulinEvent[]> {
     const rows = await this.paged((from, to) =>
       this.db

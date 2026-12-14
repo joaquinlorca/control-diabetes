@@ -18,6 +18,18 @@ export interface Window {
   label: string;
   start: number;
   end: number;
+  /** Set when `start` was moved forward to the start of the stored history. */
+  requestedStart?: number;
+}
+
+/**
+ * The service only has data since the account was linked. Counting the time
+ * before that as "missing" makes coverage meaningless for long periods, so the
+ * window starts at the first stored reading when it falls inside the window.
+ */
+export function clipToHistory(w: Window, firstReadingAt: number | null): Window {
+  if (firstReadingAt === null || firstReadingAt <= w.start || firstReadingAt >= w.end) return w;
+  return { ...w, start: firstReadingAt, requestedStart: w.start };
 }
 
 type Preset = NonNullable<PeriodInput["period"]>;
@@ -69,5 +81,8 @@ export function periodOut(w: Window, tz: string) {
     start: formatLocal(w.start, tz),
     end: formatLocal(w.end, tz),
     days: round((w.end - w.start) / DAY_MS, 2),
+    ...(w.requestedStart === undefined
+      ? {}
+      : { requested_start: formatLocal(w.requestedStart, tz) }),
   };
 }

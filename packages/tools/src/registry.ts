@@ -42,7 +42,7 @@ import {
 import { z } from "zod";
 import type { DataSource, Profile, SyncInfo } from "./data";
 import { baseNotes, calculatedMetrics, coverageOut, eventOut, freshnessOut } from "./format";
-import { ToolInputError, periodOut, resolvePeriod, type Window } from "./period";
+import { ToolInputError, clipToHistory, periodOut, resolvePeriod, type Window } from "./period";
 import { DISCLAIMER, NOTES, TOOL_SAFETY } from "./text";
 
 export interface ToolContext {
@@ -76,15 +76,25 @@ const SYNC_WAIT_STEPS = 8;
 /** CareLink's own 24 h metrics are used only if captured this recently. */
 const CARELINK_METRICS_MAX_AGE_MS = 60 * MINUTE_MS;
 
-async function common(
-  ctx: ToolContext,
-): Promise<{ profile: Profile; sync: SyncInfo; latest: Reading | null; now: number }> {
-  const [profile, sync, latest] = await Promise.all([
+async function common(ctx: ToolContext): Promise<{
+  profile: Profile;
+  sync: SyncInfo;
+  latest: Reading | null;
+  now: number;
+  clip: (w: Window) => Window;
+}> {
+  const [profile, sync, latest, first] = await Promise.all([
     ctx.data.profile(),
     ctx.data.syncInfo(),
     ctx.data.latestReading(),
+    ctx.data.firstReadingAt(),
   ]);
-  return { profile, sync, latest, now: ctx.now() };
+  return { profile, sync, latest, now: ctx.now(), clip: (w) => clipToHistory(w, first) };
+}
+
+function historyNotes(tz: string, ...windows: Window[]): string[] {
+  const w = windows.find((x) => x.requestedStart !== undefined);
+  return w ? [NOTES.historyStart(formatLocal(w.start, tz).slice(0, 16).replace("T", " "))] : [];
 }
 
 function rangeOf(p: Profile) {
@@ -202,14 +212,15 @@ export const getGlucoseSummary = defineTool({
   inputSchema: PeriodInput,
   outputSchema: GlucoseSummaryOutput,
   async run(input, ctx) {
-    const { profile, sync, latest, now } = await common(ctx);
+    const { profile, sync, latest, now, clip } = await common(ctx);
     const tz = profile.timezone;
     const range = rangeOf(profile);
-    const w = resolvePeriod(input, "14d", now, tz);
+    const w = clip(resolvePeriod(input, "14d", now, tz));
     const readings = await ctx.data.readings(w.start, w.end);
     const m = windowMetrics(readings, w.start, w.end, range);
     const metrics = calculatedMetrics(m);
     const notes = baseNotes({ metrics: m, latest, sync, now });
+    notes.push(...historyNotes(tz, w));
 
     if (w.label === "24h") {
       const cl = await ctx.data.latestCarelinkMetrics();
@@ -254,7 +265,7 @@ export const getDayOverview = defineTool({
   inputSchema: DayInput,
   outputSchema: DayOverviewOutput,
   async run(input, ctx) {
-    const { profile, sync, latest, now } = await common(ctx);
+    const { profile, sync, latest, now, clip } = await common(ctx);
     const tz = profile.timezone;
     const range = rangeOf(profile);
     const date = input.date ?? localDate(now, tz);
@@ -265,7 +276,7 @@ export const getDayOverview = defineTool({
     }
     const day = dayWindow(date, tz);
     if (day.start >= now) throw new ToolInputError("Ese día todavía no empieza.");
-    const w: Window = { label: date, start: day.start, end: Math.min(day.end, now) };
+    const w = clip({ label: date, start: day.start, end: Math.min(day.end, now) });
 
     const [readings, insulin, device, meals, snaps] = await Promise.all([
       ctx.data.readings(w.start, w.end),
@@ -277,6 +288,7 @@ export const getDayOverview = defineTool({
     const m = windowMetrics(readings, w.start, w.end, range);
     const evs = bothEvents(readings, w, range.low, SEVERE_HIGH);
     const notes = baseNotes({ metrics: m, latest, sync, now });
+    notes.push(...historyNotes(tz, w));
     notes.push(NOTES.smartguardEstimate, NOTES.descriptive);
 
     return {
@@ -309,12 +321,13 @@ export const getGlucoseSeries = defineTool({
   inputSchema: SeriesInput,
   outputSchema: GlucoseSeriesOutput,
   async run(input, ctx) {
-    const { profile, sync, latest, now } = await common(ctx);
+    const { profile, sync, latest, now, clip } = await common(ctx);
     const tz = profile.timezone;
-    const w = resolvePeriod(input, "24h", now, tz);
+    const w = clip(resolvePeriod(input, "24h", now, tz));
     const readings = await ctx.data.readings(w.start, w.end);
     const s = reduceSeries(readings, w.start, w.end, input.max_points ?? 288);
     const notes = baseNotes({ latest, sync, now });
+    notes.push(...historyNotes(tz, w));
     if (s.source_readings === 0) notes.push(NOTES.noData);
     return {
       timezone: tz,
@@ -342,11 +355,11 @@ export const findEventsTool = defineTool({
   inputSchema: FindEventsInput,
   outputSchema: FindEventsOutput,
   async run(input, ctx) {
-    const { profile, sync, latest, now } = await common(ctx);
+    const { profile, sync, latest, now, clip } = await common(ctx);
     const tz = profile.timezone;
     const range = rangeOf(profile);
     const { type, hyper_threshold, ...periodInput } = input;
-    const w = resolvePeriod(periodInput, "14d", now, tz);
+    const w = clip(resolvePeriod(periodInput, "14d", now, tz));
     const hyperThreshold = hyper_threshold ?? SEVERE_HIGH;
     const readings = await ctx.data.readings(w.start, w.end);
     const evs = bothEvents(readings, w, range.low, hyperThreshold);
@@ -357,6 +370,7 @@ export const findEventsTool = defineTool({
     ].sort(byStart);
     const m = windowMetrics(readings, w.start, w.end, range);
     const notes = baseNotes({ metrics: m, latest, sync, now });
+    notes.push(...historyNotes(tz, w));
     notes.push(NOTES.eventDefinition);
     if (list.length > MAX_EVENTS_LISTED) notes.push(NOTES.eventsTruncated(MAX_EVENTS_LISTED));
     return {
@@ -381,15 +395,15 @@ export const comparePeriodsTool = defineTool({
   inputSchema: ComparePeriodsInput,
   outputSchema: ComparePeriodsOutput,
   async run(input, ctx) {
-    const { profile, sync, latest, now } = await common(ctx);
+    const { profile, sync, latest, now, clip } = await common(ctx);
     const tz = profile.timezone;
     const range = rangeOf(profile);
     for (const p of [input.a, input.b]) {
       if (!p.period && !p.start_date)
         throw new ToolInputError("Indica period o start_date en a y en b.");
     }
-    const wa = resolvePeriod(input.a, "7d", now, tz);
-    const wb = resolvePeriod(input.b, "7d", now, tz);
+    const wa = clip(resolvePeriod(input.a, "7d", now, tz));
+    const wb = clip(resolvePeriod(input.b, "7d", now, tz));
     const [ra, rb] = await Promise.all([
       ctx.data.readings(wa.start, wa.end),
       ctx.data.readings(wb.start, wb.end),
@@ -397,6 +411,7 @@ export const comparePeriodsTool = defineTool({
     const ma = windowMetrics(ra, wa.start, wa.end, range);
     const mb = windowMetrics(rb, wb.start, wb.end, range);
     const notes = baseNotes({ latest, sync, now });
+    notes.push(...historyNotes(tz, wa, wb));
     for (const [label, m] of [
       ["a", ma],
       ["b", mb],
@@ -426,15 +441,16 @@ export const getSmartGuardStats = defineTool({
   inputSchema: PeriodInput,
   outputSchema: SmartGuardStatsOutput,
   async run(input, ctx) {
-    const { profile, sync, latest, now } = await common(ctx);
+    const { profile, sync, latest, now, clip } = await common(ctx);
     const tz = profile.timezone;
-    const w = resolvePeriod(input, "7d", now, tz);
+    const w = clip(resolvePeriod(input, "7d", now, tz));
     const [snaps, device, insulin] = await Promise.all([
       ctx.data.snapshots(w.start, w.end),
       ctx.data.deviceEvents(w.start, w.end),
       ctx.data.insulin(w.start, w.end),
     ]);
     const notes = baseNotes({ latest, sync, now });
+    notes.push(...historyNotes(tz, w));
     notes.push(
       NOTES.smartguardEstimate,
       NOTES.smartguardSafeBasal,
@@ -460,11 +476,12 @@ export const getInsulinBreakdown = defineTool({
   inputSchema: PeriodInput,
   outputSchema: InsulinBreakdownOutput,
   async run(input, ctx) {
-    const { profile, sync, latest, now } = await common(ctx);
+    const { profile, sync, latest, now, clip } = await common(ctx);
     const tz = profile.timezone;
-    const w = resolvePeriod(input, "7d", now, tz);
+    const w = clip(resolvePeriod(input, "7d", now, tz));
     const insulin = await ctx.data.insulin(w.start, w.end);
     const notes = baseNotes({ latest, sync, now });
+    notes.push(...historyNotes(tz, w));
     notes.push(NOTES.insulinScope, NOTES.descriptive);
     return {
       timezone: tz,
