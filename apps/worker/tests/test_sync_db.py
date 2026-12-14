@@ -161,6 +161,26 @@ def test_link_then_sync_end_to_end_and_idempotent(admin: Any, worker_conn: db.Co
         assert set(json.loads(line)) <= allowed
 
 
+def test_marker_timestamp_jitter_does_not_duplicate_events(admin: Any, worker_conn: db.Conn) -> None:
+    """CareLink shifts marker timestamps by 1-2 s between payloads: same event, one row."""
+    from worker.normalize import normalize
+
+    end = datetime(2026, 12, 13, 12, 0)
+    first = make_payload(end)
+    second = make_payload(end)
+    for m in second["patientData"]["markers"]:
+        t = datetime.fromisoformat(m["timestamp"]) + timedelta(seconds=1)
+        m["timestamp"] = t.strftime("%Y-%m-%dT%H:%M:%S")
+    captured = end.replace(tzinfo=SANTIAGO).astimezone(UTC)
+    tables = ("public.insulin_events", "public.meal_markers", "public.device_events")
+    db.store_normalized(worker_conn, USER_ID, normalize(first, USER_ID, SANTIAGO, captured), captured)
+    before = {t: count(admin, t) for t in tables}
+    assert all(before.values())
+    db.store_normalized(worker_conn, USER_ID, normalize(second, USER_ID, SANTIAGO, captured), captured)
+    db.store_normalized(worker_conn, USER_ID, normalize(first, USER_ID, SANTIAGO, captured), captured)
+    assert {t: count(admin, t) for t in tables} == before
+
+
 def test_rotated_refresh_token_is_persisted_before_continuing(admin: Any, worker_conn: db.Conn, env: Env) -> None:
     env.link(worker_conn)
     before, v0 = stored_bundle(admin, env)

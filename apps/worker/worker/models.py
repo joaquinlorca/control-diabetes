@@ -9,6 +9,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
+MARKER_TS_TOLERANCE_S = 30
+
 EnumCode = Field(default=None, pattern=r"^[A-Z0-9_]{1,64}$")
 
 
@@ -16,6 +18,10 @@ class Row(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
     table: ClassVar[str]
     conflict: ClassVar[tuple[str, ...]]
+    # CareLink marker timestamps drift by 1-2 s between payloads (same event,
+    # different `ts`). When > 0, an existing row with the same key except `ts`
+    # within this many seconds is the same event: it is updated, not duplicated.
+    ts_tolerance_s: ClassVar[int] = 0
 
 
 class GlucoseReadingRow(Row):
@@ -30,6 +36,7 @@ class GlucoseReadingRow(Row):
 class InsulinEventRow(Row):
     table = "public.insulin_events"
     conflict = ("user_id", "ts", "kind")
+    ts_tolerance_s = MARKER_TS_TOLERANCE_S
     user_id: UUID
     ts: datetime
     kind: Literal["auto_basal", "auto_correction", "manual_bolus"]
@@ -42,6 +49,7 @@ class InsulinEventRow(Row):
 class MealMarkerRow(Row):
     table = "public.meal_markers"
     conflict = ("user_id", "ts")
+    ts_tolerance_s = MARKER_TS_TOLERANCE_S
     user_id: UUID
     ts: datetime
     carbs_g: int = Field(ge=0, le=1000)
@@ -50,6 +58,7 @@ class MealMarkerRow(Row):
 class DeviceEventRow(Row):
     table = "public.device_events"
     conflict = ("user_id", "ts", "kind")
+    ts_tolerance_s = MARKER_TS_TOLERANCE_S
     user_id: UUID
     ts: datetime
     kind: Literal["low_glucose_suspend", "auto_mode_status", "calibration"]
