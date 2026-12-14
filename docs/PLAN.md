@@ -223,7 +223,7 @@ Tamaños: S ≈ 1 sesión · M ≈ 2-3 sesiones · L ≈ 4+ sesiones.
   - ✅ `packages/analytics`: ventanas (TIR/TBR/TAR, severos, promedio, SD, CV, GMI, cobertura), episodios de hipo e hiper según el consenso de 2023, serie reducida a ≤ 300 puntos, comparación de periodos, desglose de insulina y SmartGuard estimado. Tests sintéticos, incluido el cambio de horario de Chile (días de 23 h y 25 h).
   - ✅ `packages/tools`: las 8 tools y los 3 prompts en un registro único. Salidas validadas con zod (`packages/schemas`), métricas con origen `carelink` o `calculated` y notas de cobertura, frescura y campos no verificados. Tests de seguridad: sin dosis, sin lenguaje de alarma y sin PHI.
   - ✅ `apps/mcp`: `/api/mcp` (`mcp-handler` 2.5) con verificación de JWT por JWKS (solo tokens OAuth con `client_id`), `.well-known` (RFC 9728), `/oauth/consent` en español, `/conexiones` para revocar, y un login que vuelve al flujo OAuth.
-  - ✅ Sync bajo demanda y registro de actividad con la RPC `mcp_touch` (ADR-0019). Migración `20261214010000_mcp_touch.sql` con pgTAP.
+  - ✅ Sync bajo demanda y registro de actividad con la RPC `mcp_touch` (ADR-0019). Migración `20261214004141_mcp_touch.sql` con pgTAP.
   - ✅ Test de integración en CI: el token de A no ve datos de B, recorriendo las tools reales contra Supabase local.
   - ⏳ Aplicar la migración al remoto, activar OAuth Server + DCR en Supabase, desplegar y conectar en Claude.ai (< 3 min).
   - ⏳ Comparar el TIR con la app (±1 punto) y correr la evaluación manual de pedidos de dosis ([`docs/evals/etapa-2.md`](evals/etapa-2.md)).
