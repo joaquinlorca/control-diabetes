@@ -13,11 +13,16 @@
   },
   "dependencies": {
     "@cd/db": "workspace:*",
+    "@cd/tools": "workspace:*",
+    "@modelcontextprotocol/server": "2.5.0",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.120.0",
+    "jose": "6.3.1",
+    "mcp-handler": "2.5.0",
     "next": "^16.5.1",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
