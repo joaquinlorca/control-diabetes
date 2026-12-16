@@ -19,7 +19,14 @@ import {
 import { z } from "zod";
 import { logEvent } from "@/lib/log";
 import { requireAdmin, sameOrigin, type AdminSession } from "./admin";
-import { clientIp, ipHash, supabaseLimiter, type Limiter } from "./limit";
+import {
+  clientCountry,
+  clientIp,
+  ipHash,
+  regionBlocked,
+  supabaseLimiter,
+  type Limiter,
+} from "./limit";
 import { runTurn } from "./agent";
 import { ANTHROPIC_DEFAULT_MODEL, anthropicProvider } from "./anthropic";
 import { GEMINI_API_VERSION, GEMINI_DEFAULT_MODEL, geminiProvider } from "./gemini";
@@ -156,6 +163,10 @@ export function makeChatHandler(deps: HandlerDeps = defaultDeps) {
     let remaining: number | null = null;
     const admin = await deps.requireAdmin();
     if (!admin) {
+      // Gemini's free tier may not serve the EEA, Switzerland or the UK (its terms).
+      if (provider.name === "gemini" && regionBlocked(clientCountry(request))) {
+        return json({ error: "region" }, 451);
+      }
       const salt = deps.ipSalt();
       if (!salt) return json({ error: "not_configured" }, 503);
       let take;

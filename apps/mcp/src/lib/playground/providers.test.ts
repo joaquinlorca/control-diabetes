@@ -174,7 +174,7 @@ describe("providerConfig", () => {
   it("prefers Gemini when its key is set, unless PLAYGROUND_PROVIDER says otherwise", () => {
     expect(providerConfig({ GEMINI_API_KEY: "k" })).toEqual({
       name: "gemini",
-      model: "gemini-flash-latest",
+      model: "gemini-flash-lite-latest",
       keyVar: "GEMINI_API_KEY",
       hasKey: true,
     });

@@ -1,5 +1,5 @@
 /**
- * Gemini API adapter of the admin playground (ADR-0022), with @google/genai.
+ * Gemini API adapter of the public MCP demo (ADR-0022), with @google/genai.
  * Model parts (including `thoughtSignature`) are kept exactly as returned:
  * Gemini 3+ rejects function calling turns whose signatures were dropped.
  */
@@ -20,8 +20,12 @@ import type {
   ToolSpec,
 } from "./provider";
 
-/** Alias that tracks the current Flash model (verified on 2026-12-16 to resolve to gemini-3.8-flash). */
-export const GEMINI_DEFAULT_MODEL = "gemini-flash-latest";
+/**
+ * Alias that tracks the current Flash-Lite model. Measured on 2026-12-16 on the
+ * free tier: 8-14 s per turn with one or two tools, against 50-170 s (and
+ * 429s) for `gemini-flash-latest`, with answers of similar quality.
+ */
+export const GEMINI_DEFAULT_MODEL = "gemini-flash-lite-latest";
 
 export type GenerateContent = (
   params: GenerateContentParameters,

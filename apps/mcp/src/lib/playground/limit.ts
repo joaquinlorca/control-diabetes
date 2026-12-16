@@ -23,6 +23,26 @@ export interface Limiter {
   take(ipHash: string): Promise<TakeResult>;
 }
 
+/**
+ * Gemini API terms (effective 2026-03-23): only paid services may serve users
+ * in the EEA, Switzerland and the UK. The free-tier demo is closed there.
+ */
+const PAID_ONLY_REGIONS = new Set(
+  (
+    "AT BE BG HR CY CZ DK EE FI FR DE GR HU IE IT LV LT LU MT NL PL PT RO SK SI ES SE " +
+    "IS LI NO CH GB"
+  ).split(" "),
+);
+
+/** Country from Vercel's edge (`x-vercel-ip-country`); null when unknown (e.g. local dev). */
+export function clientCountry(request: Request): string | null {
+  return request.headers.get("x-vercel-ip-country")?.trim().toUpperCase() || null;
+}
+
+export function regionBlocked(country: string | null): boolean {
+  return country !== null && PAID_ONLY_REGIONS.has(country);
+}
+
 /** Client IP as set by Vercel's edge (it overwrites these headers). */
 export function clientIp(request: Request): string {
   const real = request.headers.get("x-real-ip")?.trim();

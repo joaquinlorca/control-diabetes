@@ -11,35 +11,30 @@ Es un chat donde cualquiera puede probar el MCP **sin cuenta**: pregunta como en
 - **Límite:** 10 preguntas por IP al día (UTC) y 200 en total. Cada llamada al chat cuenta. La base solo guarda un HMAC de la IP con `PLAYGROUND_IP_SALT` y el día (`private.playground_usage`, se borra a los 2 días). Si falta la sal o la base no responde, la demo queda cerrada (falla cerrada).
 - **Admins sin límite:** si inicias sesión (`/login`) y tu `user.id` está en `ADMIN_USER_IDS`, no se cuenta y ves el proveedor y el modelo.
 - El modelo lo pone un proveedor externo, en un loop de tool use con un máximo de 12 llamadas por turno:
-  - **Gemini** (por defecto si existe `GEMINI_API_KEY`): `gemini-flash-latest`, tier gratis, `@google/genai` con API `v1beta`. Reintenta 2 veces ante un 503.
+  - **Gemini** (por defecto si existe `GEMINI_API_KEY`): `gemini-flash-lite-latest`, tier gratis, `@google/genai` con API `v1beta`. Reintenta 2 veces ante un 503.
   - **Anthropic** (`PLAYGROUND_PROVIDER=anthropic`, de pago): `claude-opus-5-5`.
 - ⚠️ Con Gemini validas el **contrato** (schemas, descripciones, salidas, errores, prompts y confirmaciones), pero **no** cómo razona Claude.
 - Muestra cada llamada a tool con su input y output (colapsables) y el resumen del razonamiento. Permite elegir un prompt MCP y reiniciar la conversación. Las tools que escriben piden **Permitir / Rechazar**.
 - **No guarda la conversación.** Los logs son solo eventos con lista blanca (`tool_call`, `prompt_get`, `playground_turn`, `playground_limit`), sin contenido ni IPs.
 - Los POST exigen que el `Origin` coincida con el host (403 si no).
+- **Términos de Gemini (tier gratis):** la página exige mayores de 18 años y avisa que Google puede guardar, revisar con personas y usar las preguntas. Con Gemini, la demo responde **451** a visitas desde el EEE, Suiza y el Reino Unido (`x-vercel-ip-country`), porque ahí solo se permite el tier de pago.
 
 ### Correrla en local
 
-Necesitas Docker (para el Supabase local) y una key de Gemini.
+**Opción A, la más simple (sin Docker):** usa el Supabase de producción. La demo solo usa Supabase para el contador de preguntas, nunca lee datos de nadie. Antes, la migración `20261216195306_playground_usage.sql` tiene que estar aplicada en remoto.
+
+Crea `apps/mcp/.env.local` (git lo ignora; no lo commitees):
 
 ```bash
-pnpm install
-cd packages/db && supabase start -x studio,imgproxy,storage-api,realtime,edge-runtime,logflare,vector
-supabase db reset                      # aplica las migraciones, incluida la del contador
-supabase status                        # muestra API URL y Publishable key (son locales)
-cd ../../apps/mcp
-```
-
-Crea `apps/mcp/.env.local` (está en `.gitignore`; no lo commitees):
-
-```bash
-NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321
-NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=<Publishable key de supabase status>
-PLAYGROUND_IP_SALT=<cualquier texto, p. ej. el resultado de: openssl rand -hex 32>
+NEXT_PUBLIC_SUPABASE_URL=<Project URL de Supabase → Settings → API>
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=<Publishable key, misma página; es pública>
+PLAYGROUND_IP_SALT=<cualquier texto, p. ej. openssl rand -hex 32>
 GEMINI_API_KEY=<tu key de Google AI Studio>
 ```
 
-Después corre `pnpm dev` y abre <http://localhost:3000/probar>. En local, todas tus peticiones comparten la misma IP, así que el límite de 10 aplica. Para reiniciarlo, usa `supabase db reset` o borra las filas de `private.playground_usage`. Para no tener límite en local, agrega tu UUID en `ADMIN_USER_IDS` e inicia sesión. El magic link local llega a Mailpit (<http://127.0.0.1:54324>).
+Después corre `pnpm install` y luego `pnpm --filter @cd/mcp dev`, y abre <http://localhost:3000/probar>. En local tus peticiones se cuentan como una IP más (10 al día, también contra el tope global de producción). El login de admin no funciona en local con esta opción, porque `localhost` no está en las Redirect URLs de Supabase.
+
+**Opción B, con Docker:** un Supabase local, útil si cambias migraciones o quieres un contador aparte. Primero corre `cd packages/db && supabase start -x studio,imgproxy,storage-api,realtime,edge-runtime,logflare,vector && supabase db reset`. Luego usa en `.env.local` la URL `http://127.0.0.1:54321` y la Publishable key de `supabase status`. Para reiniciar el contador, corre `supabase db reset`. El magic link local llega a Mailpit (<http://127.0.0.1:54324>).
 
 ### Variables de entorno (proyecto Vercel `control-diabetes-mcp`)
 
@@ -51,7 +46,7 @@ Después corre `pnpm dev` y abre <http://localhost:3000/probar>. En local, todas
 | `ADMIN_USER_IDS` | Preview (✅) y Production | UUIDs de `auth.users` sin límite de preguntas. |
 | `ANTHROPIC_API_KEY` | opcional, secreta | De pago. Solo con `PLAYGROUND_PROVIDER=anthropic`. |
 | `PLAYGROUND_PROVIDER` | opcional | `gemini` o `anthropic`. Por defecto: `gemini` si existe `GEMINI_API_KEY`. |
-| `PLAYGROUND_MODEL` | opcional | Modelo del proveedor elegido. Por defecto: `gemini-flash-latest` o `claude-opus-5-5`. |
+| `PLAYGROUND_MODEL` | opcional | Modelo del proveedor elegido. Por defecto: `gemini-flash-lite-latest` o `claude-opus-5-5`. |
 
 Cómo cargarlas sin imprimir valores (el valor se pega cuando el CLI lo pide):
 
@@ -75,4 +70,4 @@ Los previews están protegidos con **Vercel Authentication**, así que solo tú 
 - El system prompt no es el de Claude.ai, que no es público: tiene un preámbulo corto, las instrucciones del servidor y la fecha.
 - Los datos son sintéticos: la RLS, las consultas reales y el sync bajo demanda se prueban con los tests de integración.
 - Las escrituras (anotaciones, desde la Etapa 3) solo duran el request.
-- El modelo puede ser distinto del que uses en Claude.ai. `gemini-flash-latest` puede tardar minutos por turno; `PLAYGROUND_MODEL` permite uno más rápido.
+- El modelo puede ser distinto del que uses en Claude.ai. Se eligió `gemini-flash-lite-latest` por velocidad: el 2026-12-16 tardó 8 a 14 s por turno, mientras que `gemini-flash-latest` tardó de 50 a 170 s y respondió 429.

@@ -162,6 +162,28 @@ describe("demo handlers", () => {
     expect(await noSalt.json()).toEqual({ error: "not_configured" });
   });
 
+  it("closes the free Gemini demo in the EEA, Switzerland and the UK, before counting", async () => {
+    const gemini = () => ({ ...answers(), name: "gemini" as const });
+    const l = limiter();
+    const req = (country: string) => {
+      const r = post(chatBody);
+      r.headers.set("x-vercel-ip-country", country);
+      return r;
+    };
+    const chat = makeChatHandler(deps(false, { provider: gemini, limiter: l.limiter }));
+    for (const c of ["DE", "ch", "GB", "NO"]) {
+      const res = await chat(req(c));
+      expect(res.status, c).toBe(451);
+      expect(await res.json()).toEqual({ error: "region" });
+    }
+    expect(l.seen).toHaveLength(0);
+    expect((await chat(req("CL"))).status).toBe(200);
+    expect((await chat(post(chatBody))).status).toBe(200); // unknown country (local dev)
+    // A paid provider is not restricted, and admins are never blocked.
+    expect((await makeChatHandler(deps(false, { provider: answers }))(req("DE"))).status).toBe(200);
+    expect((await makeChatHandler(deps(true, { provider: gemini }))(req("DE"))).status).toBe(200);
+  });
+
   it("admins have no limit", async () => {
     const l = limiter([{ allowed: false, reason: "ip", remaining: 0 }]);
     const res = await makeChatHandler(deps(true, { provider: answers, limiter: l.limiter }))(

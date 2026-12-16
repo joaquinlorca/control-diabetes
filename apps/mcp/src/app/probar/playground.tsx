@@ -64,6 +64,8 @@ export function Playground({ provider, model, keyVar, hasApiKey, isAdmin, tools,
     limit_ip: "Usaste tus 10 preguntas de hoy. Vuelve mañana.",
     limit_global: "La demo alcanzó su límite de preguntas de hoy. Vuelve mañana.",
     bad_origin: "Petición inválida.",
+    region:
+      "La demo gratuita no está disponible en tu región (Unión Europea, EEE, Suiza o Reino Unido).",
     bad_request: "Petición inválida.",
     bad_args: "Argumentos del prompt inválidos.",
     unknown_prompt: "Prompt desconocido.",
@@ -197,9 +199,11 @@ export function Playground({ provider, model, keyVar, hasApiKey, isAdmin, tools,
         nunca se conecta a una cuenta real. No analiza tus datos ni recomienda dosis.
       </p>
       <p style={{ ...box, fontSize: 13 }}>
-        No escribas datos personales ni de salud. Las preguntas se procesan con un modelo de un
-        proveedor externo ({provider === "gemini" ? "Google Gemini" : "Anthropic"}), que puede
-        usarlas según sus términos. No guardamos la conversación: se borra al cerrar o reiniciar.{" "}
+        Solo para mayores de 18 años. No escribas datos personales ni de salud: las preguntas se
+        procesan con un modelo de un proveedor externo (
+        {provider === "gemini" ? "Google Gemini, en su tier gratuito" : "Anthropic"}), que puede
+        guardarlas, revisarlas con personas y usarlas para mejorar sus productos. No guardamos la
+        conversación: se borra al cerrar o reiniciar.{" "}
         {isAdmin ? (
           <>
             Admin: sin límite · <code>{provider}</code> · <code>{model}</code>.
