@@ -4,17 +4,31 @@
  */
 
 import type { Database } from "@cd/db";
-import type { DeviceEvent, InsulinEvent, PumpSnapshot, Reading } from "@cd/analytics";
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type {
-  CarelinkMetrics,
-  DataSource,
-  Meal,
-  Profile,
-  StatusSnapshot,
-  SyncInfo,
-  SyncStatus,
-  TouchResult,
+  DeviceEvent,
+  InsulinEvent,
+  MealAnnotation,
+  PumpSnapshot,
+  Reading,
+  StatusSample,
+} from "@cd/analytics";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import {
+  annotationRef,
+  parseAnnotationRef,
+  type CarelinkMetrics,
+  type ContextTag,
+  type ContextTagKind,
+  type DataSource,
+  type DeleteResult,
+  type NewContextTag,
+  type NewMealAnnotation,
+  type Meal,
+  type Profile,
+  type StatusSnapshot,
+  type SyncInfo,
+  type SyncStatus,
+  type TouchResult,
 } from "./data";
 
 type Client = SupabaseClient<Database>;
@@ -22,6 +36,8 @@ type Client = SupabaseClient<Database>;
 /** PostgREST caps responses at max_rows (1000 on Supabase): read in pages. */
 const PAGE = 1000;
 const SNAPSHOT_LOOKBACK_MS = 35 * 60_000;
+/** Context tags are looked up from this far back, then filtered by overlap. */
+const TAG_LOOKBACK_MS = 14 * 86_400_000;
 const SYNC_STATUSES: readonly SyncStatus[] = [
   "pending",
   "ok",
@@ -249,5 +265,114 @@ export class SupabaseDataSource implements DataSource {
       belowPct: num(r.below_pct),
       abovePct: num(r.above_pct),
     };
+  }
+
+  async statusHistory(start: number, end: number): Promise<StatusSample[]> {
+    const rows = await this.paged((from, to) =>
+      this.db
+        .from("pump_status_snapshots")
+        .select("captured_at, sensor_remaining_min, reservoir_units")
+        .gte("captured_at", iso(start))
+        .lt("captured_at", iso(end))
+        .order("captured_at")
+        .range(from, to),
+    );
+    return rows.map((r) => ({
+      capturedAt: ms(r.captured_at),
+      sensorRemainingMin: r.sensor_remaining_min,
+      reservoirUnits: num(r.reservoir_units),
+    }));
+  }
+
+  async mealAnnotations(start: number, end: number): Promise<MealAnnotation[]> {
+    const rows = await this.paged((from, to) =>
+      this.db
+        .from("meal_annotations")
+        .select("id, ts, description, carbs_estimate_g, high_fat_protein, source")
+        .gte("ts", iso(start))
+        .lt("ts", iso(end))
+        .order("ts")
+        .range(from, to),
+    );
+    return rows.map((r) => ({
+      ref: annotationRef("meal", r.id),
+      ts: ms(r.ts),
+      description: r.description,
+      carbsEstimateG: r.carbs_estimate_g,
+      highFatProtein: r.high_fat_protein,
+      source: r.source === "claude_vision" ? "claude_vision" : "user",
+    }));
+  }
+
+  async contextTags(start: number, end: number): Promise<ContextTag[]> {
+    const rows = await this.paged((from, to) =>
+      this.db
+        .from("context_tags")
+        .select("id, kind, start_at, end_at, note")
+        .gte("start_at", iso(start - TAG_LOOKBACK_MS))
+        .lt("start_at", iso(end))
+        .order("start_at")
+        .range(from, to),
+    );
+    return rows
+      .map((r) => ({
+        ref: annotationRef("context_tag", r.id),
+        kind: r.kind as ContextTagKind,
+        startAt: ms(r.start_at),
+        endAt: r.end_at ? ms(r.end_at) : null,
+        note: r.note,
+      }))
+      .filter((t) => (t.endAt ?? t.startAt) >= start);
+  }
+
+  async insertMealAnnotation(a: NewMealAnnotation): Promise<string> {
+    const row = check(
+      await this.db
+        .from("meal_annotations")
+        .insert({
+          ts: iso(a.ts),
+          description: a.description,
+          carbs_estimate_g: a.carbsEstimateG,
+          high_fat_protein: a.highFatProtein,
+          source: a.source,
+        })
+        .select("id")
+        .single(),
+    );
+    if (!row) throw new DataAccessError("insert_failed");
+    return annotationRef("meal", row.id);
+  }
+
+  async insertContextTag(t: NewContextTag): Promise<string> {
+    const row = check(
+      await this.db
+        .from("context_tags")
+        .insert({
+          kind: t.kind,
+          start_at: iso(t.startAt),
+          end_at: t.endAt === null ? null : iso(t.endAt),
+          note: t.note,
+        })
+        .select("id")
+        .single(),
+    );
+    if (!row) throw new DataAccessError("insert_failed");
+    return annotationRef("context_tag", row.id);
+  }
+
+  async deleteAnnotation(ref: string): Promise<DeleteResult> {
+    const parsed = parseAnnotationRef(ref);
+    if (!parsed) return "not_found";
+    const table = parsed.kind === "meal" ? "meal_annotations" : "context_tags";
+    // uuids sort like their hex text: the prefix is a contiguous range.
+    const lo = `${parsed.prefix}-0000-0000-0000-000000000000`;
+    const hi = `${parsed.prefix}-ffff-ffff-ffff-ffffffffffff`;
+    const rows =
+      check(await this.db.from(table).select("id").gte("id", lo).lte("id", hi).limit(2)) ?? [];
+    if (rows.length === 0) return "not_found";
+    if (rows.length > 1) return "ambiguous";
+    const deleted =
+      check(await this.db.from(table).delete().eq("id", rows[0]!.id).select("id")) ?? []; // eslint-disable-line @typescript-eslint/no-non-null-assertion
+    return deleted.length === 1 ? "deleted" : "not_found";
   }
 }

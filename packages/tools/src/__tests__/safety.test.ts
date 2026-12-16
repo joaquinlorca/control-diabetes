@@ -7,8 +7,16 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { PROMPTS } from "../prompts";
-import { READ_ONLY_ANNOTATIONS, TOOLS, executeTool } from "../registry";
-import { DISCLAIMER, NOTES, SERVER_INSTRUCTIONS, TOOL_SAFETY } from "../text";
+import { TOOLS, annotationsOf, executeTool } from "../registry";
+import {
+  ADJUSTMENT_REASON_TEXT,
+  CARB_SOURCES,
+  CLOSING_DISCLAIMER,
+  DISCLAIMER,
+  NOTES,
+  SERVER_INSTRUCTIONS,
+  TOOL_SAFETY,
+} from "../text";
 import { FakeData, NOW, MIN, ctxFor, syntheticDays } from "./fake";
 
 /** Alarm vocabulary that must never appear (ADR-0014). */
@@ -19,6 +27,14 @@ const ADVICE =
 /** Keys that would identify the person or leak internal IDs. */
 const PHI_KEYS =
   /^(id|user_id|userid|email|e_mail|name|first_name|last_name|full_name|username|patient|patient_id|patient_username|carelink_user|phone|serial|device_serial|credential_id|account_id)$/i;
+
+/** Insulin units, ratios, sensitivity factors, targets or settings: never in a carb suggestion. */
+const INSULIN_ADVICE =
+  /\d\s*(u|ui|unidades?)\b|unidades de insulina|ratio|factor de sensibilidad|objetivo de glucosa|configuraci[oó]n|basal/i;
+
+const PROMPT_ARGS: Record<string, Record<string, string>> = { voy_a_comer: { comida: "pizza" } };
+
+const WRITE_TOOLS = ["annotate_meal", "add_context_tag", "delete_annotation"];
 
 function allNoteTexts(): string[] {
   return Object.values(NOTES).map((n) =>
@@ -61,7 +77,7 @@ describe("texts that reach the LLM", () => {
     expect(DISCLAIMER).toMatch(/no es un sistema de alertas/);
     const ctx = ctxFor(new FakeData());
     for (const p of PROMPTS) {
-      const text = await p.build({}, ctx);
+      const text = await p.build(PROMPT_ARGS[p.name] ?? {}, ctx);
       expect(text, p.name).toMatch(/no sugieras dosis/);
       expect(text, p.name).toMatch(/no es un sistema de alertas/);
     }
@@ -69,7 +85,7 @@ describe("texts that reach the LLM", () => {
 
   it("no alarm vocabulary and no dose advice anywhere", async () => {
     const ctx = ctxFor(new FakeData());
-    const prompts = await Promise.all(PROMPTS.map((p) => p.build({}, ctx)));
+    const prompts = await Promise.all(PROMPTS.map((p) => p.build(PROMPT_ARGS[p.name] ?? {}, ctx)));
     const texts = [
       SERVER_INSTRUCTIONS,
       DISCLAIMER,
@@ -77,6 +93,9 @@ describe("texts that reach the LLM", () => {
       ...TOOLS.flatMap((t) => [t.title, t.description]),
       ...PROMPTS.flatMap((p) => [p.title, p.description]),
       ...prompts,
+      CLOSING_DISCLAIMER,
+      ...CARB_SOURCES,
+      ...Object.values(ADJUSTMENT_REASON_TEXT),
     ];
     for (const text of texts) {
       expect(text, text).not.toMatch(ALARM);
@@ -84,8 +103,39 @@ describe("texts that reach the LLM", () => {
     }
   });
 
-  it("every tool is annotated read-only", () => {
-    expect(READ_ONLY_ANNOTATIONS).toMatchObject({ readOnlyHint: true, destructiveHint: false });
+  it("only the annotation tools write; only delete_annotation is destructive", () => {
+    for (const t of TOOLS) {
+      const a = annotationsOf(t);
+      expect(a.readOnlyHint, t.name).toBe(!WRITE_TOOLS.includes(t.name));
+      expect(a.destructiveHint, t.name).toBe(t.name === "delete_annotation");
+      expect(a.openWorldHint, t.name).toBe(false);
+      if (!a.readOnlyHint)
+        expect(t.description, t.name).toMatch(/nunca en la bomba|No afecta los datos de la bomba/);
+    }
+  });
+});
+
+describe("carb grams (ADR-0020)", () => {
+  it("grams are allowed; insulin units, ratios and settings are not", () => {
+    expect(TOOL_SAFETY).toMatch(/Sí puedes sugerir gramos de carbohidratos/);
+    expect(TOOL_SAFETY).toMatch(/unidades de insulina, ratios, factor de sensibilidad, objetivos/);
+    expect(SERVER_INSTRUCTIONS).toMatch(/gramos de carbohidratos/);
+    expect(SERVER_INSTRUCTIONS).toMatch(/nunca subas gramos si hubo hipoglucemia/);
+    for (const text of [
+      CLOSING_DISCLAIMER,
+      ...CARB_SOURCES,
+      ...Object.values(ADJUSTMENT_REASON_TEXT),
+    ])
+      expect(text, text).not.toMatch(INSULIN_ADVICE);
+  });
+
+  it("the closing disclaimer sends to the doctor and is only for adjustments", () => {
+    expect(CLOSING_DISCLAIMER).toMatch(/consulta a tu médico tratante/);
+    expect(SERVER_INSTRUCTIONS).toMatch(
+      /closing_disclaimer no es null, termina tu respuesta con ese texto/,
+    );
+    expect(SERVER_INSTRUCTIONS).toMatch(/simple de gramos no lleva descargo/);
+    expect(DISCLAIMER).not.toMatch(/médico tratante/);
   });
 });
 
@@ -107,8 +157,23 @@ describe("no PHI in schemas or outputs", () => {
     d.readingsList = syntheticDays(3);
     d.status = null;
     d.insulinList = [{ ts: NOW - 30 * MIN, kind: "manual_bolus", units: 2 }];
+    d.mealList = [{ ts: NOW - 35 * MIN, carbsG: 40 }];
+    d.annotations = [
+      {
+        ref: "m-000000aa",
+        ts: NOW - 26 * 60 * MIN,
+        description: "pizza sintética",
+        carbsEstimateG: 80,
+        highFatProtein: true,
+        source: "user",
+      },
+    ];
     const inputs: Record<string, unknown> = {
       compare_periods: { a: { period: "24h" }, b: { period: "7d" } },
+      find_similar_meals: { query: "pizza", planned_carbs_g: 80 },
+      annotate_meal: { description: "pan con palta" },
+      add_context_tag: { kind: "exercise", note: "caminata" },
+      delete_annotation: { annotation_ref: "m-000000aa" },
     };
     for (const t of TOOLS) {
       const out = await executeTool(t, inputs[t.name] ?? {}, ctxFor(d));

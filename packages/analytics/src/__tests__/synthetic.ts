@@ -17,3 +17,17 @@ export function flat(start: number, count: number, mgDl: number): Reading[] {
     Array.from({ length: count }, () => mgDl),
   );
 }
+
+/** Piecewise-linear synthetic curve, one reading every 5 min. */
+export function curve(start: number, knots: [number, number][]): Reading[] {
+  const out: Reading[] = [];
+  const last = knots[knots.length - 1]![0]; // eslint-disable-line @typescript-eslint/no-non-null-assertion
+  for (let m = 0; m <= last; m += 5) {
+    const i = knots.findIndex(([k]) => k >= m);
+    const [m1, v1] = knots[Math.max(0, i - 1)]!; // eslint-disable-line @typescript-eslint/no-non-null-assertion
+    const [m2, v2] = knots[i]!; // eslint-disable-line @typescript-eslint/no-non-null-assertion
+    const v = m2 === m1 ? v2 : v1 + ((v2 - v1) * (m - m1)) / (m2 - m1);
+    out.push({ ts: start + m * 60_000, mgDl: Math.round(v) });
+  }
+  return out;
+}
