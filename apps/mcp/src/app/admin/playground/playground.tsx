@@ -2,28 +2,23 @@
 
 /**
  * Admin playground UI (ADR-0022). The conversation lives only in this tab's
- * memory: nothing is persisted. Every tool call shows its input and output.
+ * memory: nothing is persisted. It renders the provider-neutral `view` and
+ * sends the provider's native history back unchanged. Every tool call shows
+ * its input and output. Data is synthetic, never a real account.
  */
 
 import { useState, type FormEvent } from "react";
 import type { PromptMeta, ToolMeta } from "@/lib/playground/meta";
-
-type Block = { type: string; [k: string]: unknown };
-type Msg = { role: "user" | "assistant"; content: string | Block[] };
+import type { ViewItem, ViewPart } from "@/lib/playground/provider";
 
 interface Props {
-  hasApiKey: boolean;
+  provider: string;
   model: string;
+  keyVar: string;
+  hasApiKey: boolean;
   tools: ToolMeta[];
   prompts: PromptMeta[];
 }
-
-const ERRORS: Record<string, string> = {
-  missing_api_key: "Falta ANTHROPIC_API_KEY en este deploy.",
-  bad_request: "Petición inválida.",
-  bad_args: "Argumentos del prompt inválidos.",
-  unknown_prompt: "Prompt desconocido.",
-};
 
 const box = {
   border: "1px solid #8884",
@@ -44,17 +39,9 @@ function pretty(value: unknown): string {
   return JSON.stringify(value, null, 2);
 }
 
-function resultsById(messages: Msg[]): Map<string, Block> {
-  const map = new Map<string, Block>();
-  for (const m of messages) {
-    if (m.role !== "user" || typeof m.content === "string") continue;
-    for (const b of m.content) if (b.type === "tool_result") map.set(String(b.tool_use_id), b);
-  }
-  return map;
-}
-
-export function Playground({ hasApiKey, model, tools, prompts }: Props) {
-  const [messages, setMessages] = useState<Msg[]>([]);
+export function Playground({ provider, model, keyVar, hasApiKey, tools, prompts }: Props) {
+  const [messages, setMessages] = useState<unknown[]>([]);
+  const [view, setView] = useState<ViewItem[]>([]);
   const [pending, setPending] = useState<string[]>([]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
@@ -63,52 +50,65 @@ export function Playground({ hasApiKey, model, tools, prompts }: Props) {
   const [promptArgs, setPromptArgs] = useState<Record<string, string>>({});
 
   const confirmTools = new Set(tools.filter((t) => t.confirm).map((t) => t.name));
-  const results = resultsById(messages);
   const selectedPrompt = prompts.find((p) => p.name === promptName);
+  const pendingIds = new Set(pending);
+  const locked = !hasApiKey || busy || pending.length > 0;
+
+  const errors: Record<string, string> = {
+    missing_api_key: `Falta ${keyVar} en este deploy.`,
+    bad_request: "Petición inválida.",
+    bad_args: "Argumentos del prompt inválidos.",
+    unknown_prompt: "Prompt desconocido.",
+    gemini_429: "Gemini: se agotó la cuota del tier gratis (espera un rato o cambia de modelo).",
+    gemini_503:
+      "Gemini está con alta demanda (error temporal de Google). Intenta de nuevo en un momento.",
+    anthropic_429: "Anthropic: límite de uso alcanzado.",
+  };
 
   async function post(path: string, body: unknown): Promise<Record<string, unknown> | null> {
-    const res = await fetch(path, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(body),
-    });
-    const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
-    if (!res.ok) {
-      const code = String(data.error ?? res.status);
-      setStatus(`Error: ${ERRORS[code] ?? code}`);
-      return null;
-    }
-    return data;
-  }
-
-  async function runTurn(history: Msg[], decisions: Record<string, "approve" | "reject"> = {}) {
-    setBusy(true);
-    setStatus("Pensando…");
-    setMessages(history);
     try {
-      const data = await post("/admin/playground/chat", { messages: history, decisions });
-      if (!data) return;
-      setMessages(data.messages as Msg[]);
-      setPending((data.pending as string[]) ?? []);
-      const stop = String(data.stop);
-      setStatus(
-        stop === "end_turn"
-          ? `Listo (${String(data.model ?? model)}).`
-          : stop === "awaiting_confirmation"
-            ? "Claude quiere guardar algo: confirma o rechaza."
-            : `Turno detenido: ${stop}.`,
-      );
+      const res = await fetch(path, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+      if (!res.ok) {
+        const code = String(data.error ?? res.status);
+        setStatus(`Error: ${errors[code] ?? code}`);
+        return null;
+      }
+      return data;
     } catch {
       setStatus("Error de red.");
-    } finally {
-      setBusy(false);
+      return null;
     }
+  }
+
+  async function turn(text: string | null, decisions: Record<string, "approve" | "reject"> = {}) {
+    setBusy(true);
+    setStatus("Pensando…");
+    if (text) setView((v) => [...v, { role: "user", text }]);
+    const data = await post("/admin/playground/chat", { messages, text, decisions });
+    setBusy(false);
+    if (!data) return;
+    setMessages(data.messages as unknown[]);
+    setView(data.view as ViewItem[]);
+    setPending((data.pending as string[]) ?? []);
+    const stop = String(data.stop);
+    setStatus(
+      stop === "end_turn"
+        ? `Listo (${String(data.model ?? model)}).`
+        : stop === "awaiting_confirmation"
+          ? "El modelo quiere guardar algo: confirma o rechaza."
+          : `Turno detenido: ${stop}.`,
+    );
   }
 
   function send(text: string) {
-    if (!text.trim() || busy || pending.length > 0) return;
-    void runTurn([...messages, { role: "user", content: text }]);
+    if (!text.trim() || locked) return;
     setInput("");
+    void turn(text);
   }
 
   function onSubmit(e: FormEvent) {
@@ -117,96 +117,81 @@ export function Playground({ hasApiKey, model, tools, prompts }: Props) {
   }
 
   async function applyPrompt() {
-    if (!selectedPrompt || busy) return;
+    if (!selectedPrompt || locked) return;
     setBusy(true);
     setStatus("Armando el prompt…");
-    const data = await post("/admin/playground/prompt", {
-      name: promptName,
-      args: promptArgs,
-    }).catch(() => null);
+    const data = await post("/admin/playground/prompt", { name: promptName, args: promptArgs });
     setBusy(false);
-    if (data && typeof data.text === "string") send(data.text);
+    if (data && typeof data.text === "string") void turn(data.text);
   }
 
   function decide(kind: "approve" | "reject") {
     const decisions = Object.fromEntries(pending.map((id) => [id, kind]));
     setPending([]);
-    void runTurn(messages, decisions);
+    void turn(null, decisions);
   }
 
   function reset() {
     setMessages([]);
+    setView([]);
     setPending([]);
     setStatus(null);
     setInput("");
   }
 
-  function renderBlock(b: Block, key: string, pendingIds: Set<string>) {
-    if (b.type === "text")
+  function renderPart(p: ViewPart, key: string) {
+    if (p.type === "text") {
       return (
         <p key={key} style={{ whiteSpace: "pre-wrap" }}>
-          {String(b.text)}
+          {p.text}
         </p>
       );
-    if (b.type === "thinking") {
-      const text = String(b.thinking ?? "");
-      return text ? (
-        <details key={key} style={box}>
-          <summary>Razonamiento (resumen)</summary>
-          <pre style={pre}>{text}</pre>
-        </details>
-      ) : null;
     }
-    if (b.type === "tool_use") {
-      const id = String(b.id);
-      const result = results.get(id);
-      const name = String(b.name);
+    if (p.type === "thinking") {
       return (
         <details key={key} style={box}>
-          <summary>
-            🔧 <code>{name}</code>
-            {confirmTools.has(name) ? " · escritura" : ""}
-            {result
-              ? result.is_error
-                ? " · error"
-                : " · ok"
-              : pendingIds.has(id)
-                ? " · esperando confirmación"
-                : ""}
-          </summary>
-          <p style={{ margin: "6px 0 2px" }}>Input</p>
-          <pre style={pre}>{pretty(b.input)}</pre>
-          {result ? (
-            <>
-              <p style={{ margin: "6px 0 2px" }}>Output</p>
-              <pre style={pre}>{pretty(result.content)}</pre>
-            </>
-          ) : null}
+          <summary>Razonamiento (resumen)</summary>
+          <pre style={pre}>{p.text}</pre>
         </details>
       );
     }
-    if (b.type === "tool_result") return null; // shown inside its tool_use
     return (
-      <p key={key} style={{ fontSize: 12, opacity: 0.7 }}>
-        [{b.type}]
-      </p>
+      <details key={key} style={box}>
+        <summary>
+          🔧 <code>{p.name}</code>
+          {confirmTools.has(p.name) ? " · escritura" : ""}
+          {p.result
+            ? p.result.isError
+              ? " · error"
+              : " · ok"
+            : pendingIds.has(p.id)
+              ? " · esperando confirmación"
+              : ""}
+        </summary>
+        <p style={{ margin: "6px 0 2px" }}>Input</p>
+        <pre style={pre}>{pretty(p.input)}</pre>
+        {p.result ? (
+          <>
+            <p style={{ margin: "6px 0 2px" }}>Output</p>
+            <pre style={pre}>{pretty(p.result.content)}</pre>
+          </>
+        ) : null}
+      </details>
     );
   }
-
-  const pendingIds = new Set(pending);
 
   return (
     <main>
       <h1>Playground del MCP (admin)</h1>
       <p style={{ fontSize: 14 }}>
-        Herramienta de desarrollo (ADR-0022): simula a Claude usando las tools y prompts de este
-        deploy con <strong>datos sintéticos</strong> (nunca una cuenta real). No se guarda nada.
-        Modelo: <code>{model}</code>.
+        Herramienta de desarrollo (ADR-0022): simula a un cliente MCP usando las tools y prompts de
+        este deploy con <strong>datos sintéticos</strong> (nunca una cuenta real). No se guarda
+        nada. Proveedor: <code>{provider}</code> · modelo: <code>{model}</code>.
       </p>
       {!hasApiKey ? (
         <p style={{ ...box, borderColor: "#c80" }}>
-          Falta <code>ANTHROPIC_API_KEY</code> en las variables de entorno de este deploy. El chat
-          no está disponible; revisa <code>apps/mcp/README.md</code>.
+          Falta <code>{keyVar}</code> en las variables de entorno de este deploy. El chat no está
+          disponible; revisa <code>apps/mcp/README.md</code>.
         </p>
       ) : null}
 
@@ -258,38 +243,30 @@ export function Playground({ hasApiKey, model, tools, prompts }: Props) {
             )}
           </div>
         ))}
-        <button
-          type="button"
-          onClick={applyPrompt}
-          disabled={!hasApiKey || busy || pending.length > 0}
-        >
+        <button type="button" onClick={applyPrompt} disabled={locked}>
           Usar prompt
         </button>
       </section>
 
       <section>
-        {messages.map((m, i) => {
-          if (typeof m.content === "string") {
-            return (
-              <div key={i} style={{ ...box, background: "#8881" }}>
-                <strong>Tú</strong>
-                <p style={{ whiteSpace: "pre-wrap" }}>{m.content}</p>
-              </div>
-            );
-          }
-          if (m.role === "user") return null; // tool results, shown with their call
-          return (
-            <div key={i} style={box}>
-              <strong>Claude</strong>
-              {m.content.map((b, j) => renderBlock(b, `${i}-${j}`, pendingIds))}
+        {view.map((item, i) =>
+          item.role === "user" ? (
+            <div key={i} style={{ ...box, background: "#8881" }}>
+              <strong>Tú</strong>
+              <p style={{ whiteSpace: "pre-wrap" }}>{item.text}</p>
             </div>
-          );
-        })}
+          ) : (
+            <div key={i} style={box}>
+              <strong>Modelo</strong>
+              {item.parts.map((p, j) => renderPart(p, `${i}-${j}`))}
+            </div>
+          ),
+        )}
       </section>
 
       {pending.length > 0 ? (
         <section style={{ ...box, borderColor: "#c80" }}>
-          <p>Claude quiere ejecutar una acción que guarda datos. Revisa el input arriba.</p>
+          <p>El modelo quiere ejecutar una acción que guarda datos. Revisa el input arriba.</p>
           <button type="button" onClick={() => decide("approve")} disabled={busy}>
             Permitir
           </button>{" "}
@@ -308,9 +285,9 @@ export function Playground({ hasApiKey, model, tools, prompts }: Props) {
           onChange={(e) => setInput(e.target.value)}
           rows={3}
           style={{ width: "100%" }}
-          disabled={!hasApiKey || busy || pending.length > 0}
+          disabled={locked}
         />
-        <button type="submit" disabled={!hasApiKey || busy || pending.length > 0}>
+        <button type="submit" disabled={locked}>
           Enviar
         </button>{" "}
         <button type="button" onClick={reset} disabled={busy}>

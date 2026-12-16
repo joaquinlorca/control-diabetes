@@ -1,6 +1,6 @@
 /**
- * Playground tool-use loop with a scripted fake model and fake tools. No
- * network, no real data (synthetic values only).
+ * Provider-neutral playground loop with a scripted provider and fake tools.
+ * No network, no real data (synthetic values only).
  */
 
 import {
@@ -16,17 +16,23 @@ import { z } from "zod";
 import { registerAll } from "@/lib/mcp-server";
 import {
   REJECTED_TEXT,
-  anthropicTools,
-  echoable,
   needsConfirmation,
   runTurn,
   systemPrompt,
+  toolSpecs,
   type TurnDeps,
 } from "./agent";
+import { anthropicProvider } from "./anthropic";
 import { promptMeta } from "./meta";
+import type { Step } from "./provider";
 
 /** executeTool records MCP activity first; nothing else of the data source is used by the fake tools. */
 const ctx = { data: { touch: async () => ({ requested: false }) } } as unknown as ToolContext;
+
+function must<T>(v: T | undefined | null): T {
+  if (v === undefined || v === null) throw new Error("missing value");
+  return v;
+}
 
 function fakeTool(name: string, extra: Partial<ToolDefinition> & { annotations?: object } = {}) {
   const calls: unknown[] = [];
@@ -45,57 +51,55 @@ function fakeTool(name: string, extra: Partial<ToolDefinition> & { annotations?:
   return { tool, calls };
 }
 
+/**
+ * The Anthropic adapter over a scripted model: it exercises the real native
+ * format end to end without any network.
+ */
 type Reply = { stop: string; content: object[] };
-
 function scripted(replies: Reply[]) {
-  const requests: Parameters<TurnDeps["createMessage"]>[0][] = [];
-  const createMessage: TurnDeps["createMessage"] = async (params) => {
+  const requests: unknown[] = [];
+  const provider = anthropicProvider(async (params) => {
     requests.push(structuredClone(params));
     const r = replies.shift();
     if (!r) throw new Error("no more replies");
     return { model: "fake-model", stop_reason: r.stop, content: r.content } as never;
-  };
-  return { createMessage, requests };
+  }, "claude-opus-5-5");
+  return { provider, requests };
 }
 
-const deps = (tools: ToolDefinition[], createMessage: TurnDeps["createMessage"]): TurnDeps => ({
-  createMessage,
+const deps = (tools: ToolDefinition[], provider: TurnDeps["provider"]): TurnDeps => ({
+  provider,
   tools,
   toolCtx: ctx,
-  model: "claude-opus-5-5",
   now: () => new Date("2026-12-16T12:00:00Z"),
 });
 
-/** Non-null access that fails the test instead of using `!`. */
-function must<T>(v: T | undefined | null): T {
-  if (v === undefined || v === null) throw new Error("missing value");
-  return v;
-}
-
-const user = (text: string) => ({ role: "user" as const, content: text });
+const toolUse = (id: string, name: string, input: object = {}) => ({
+  type: "tool_use",
+  id,
+  name,
+  input,
+});
 
 describe("runTurn", () => {
   it("runs read tools in process and feeds the results back", async () => {
     const read = fakeTool("read_it");
-    const { createMessage, requests } = scripted([
-      {
-        stop: "tool_use",
-        content: [{ type: "tool_use", id: "t1", name: "read_it", input: { x: 1 } }],
-      },
+    const { provider, requests } = scripted([
+      { stop: "tool_use", content: [toolUse("t1", "read_it", { x: 1 })] },
       { stop: "end_turn", content: [{ type: "text", text: "listo" }] },
     ]);
-    const r = await runTurn([user("hola")], {}, deps([read.tool], createMessage));
+    const r = await runTurn([], "hola", {}, deps([read.tool], provider));
     expect(r.stop).toBe("end_turn");
     expect(read.calls).toEqual([{ x: 1 }]);
     expect(requests).toHaveLength(2);
-    const toolResults = must(r.messages[2]).content as {
-      type: string;
-      content: string;
-      is_error?: boolean;
-    }[];
-    expect(toolResults[0]).toMatchObject({ type: "tool_result", tool_use_id: "t1" });
-    expect(JSON.parse(must(toolResults[0]).content)).toEqual({ ok: true });
-    expect(must(toolResults[0]).is_error).toBeUndefined();
+    const tool = must(r.view[1]);
+    expect(tool.role).toBe("assistant");
+    expect(tool.role === "assistant" && tool.parts[0]).toMatchObject({
+      type: "tool",
+      name: "read_it",
+      result: { isError: false },
+    });
+    expect(r.view.at(-1)).toEqual({ role: "assistant", parts: [{ type: "text", text: "listo" }] });
   });
 
   it("returns the safe generic error text when a tool fails", async () => {
@@ -104,24 +108,21 @@ describe("runTurn", () => {
         throw new Error("secret internal detail");
       },
     } as never);
-    const { createMessage } = scripted([
-      { stop: "tool_use", content: [{ type: "tool_use", id: "t1", name: "boom", input: {} }] },
+    const { provider } = scripted([
+      { stop: "tool_use", content: [toolUse("t1", "boom")] },
       { stop: "end_turn", content: [{ type: "text", text: "ok" }] },
     ]);
-    const r = await runTurn([user("hola")], {}, deps([boom.tool], createMessage));
-    const res = must((must(r.messages[2]).content as { content: string; is_error: boolean }[])[0]);
-    expect(res.is_error).toBe(true);
-    expect(res.content).not.toContain("secret");
+    const r = await runTurn([], "hola", {}, deps([boom.tool], provider));
+    const res = (must(r.messages[2]) as { content: { content: string; is_error: boolean }[] })
+      .content[0];
+    expect(res?.is_error).toBe(true);
+    expect(res?.content).not.toContain("secret");
   });
 
   it("stops before a write tool and waits for confirmation", async () => {
-    const write = fakeTool("write_it", {
-      annotations: { readOnlyHint: false, destructiveHint: false },
-    });
-    const { createMessage } = scripted([
-      { stop: "tool_use", content: [{ type: "tool_use", id: "w1", name: "write_it", input: {} }] },
-    ]);
-    const r = await runTurn([user("anota")], {}, deps([write.tool], createMessage));
+    const write = fakeTool("write_it", { annotations: { readOnlyHint: false } });
+    const { provider } = scripted([{ stop: "tool_use", content: [toolUse("w1", "write_it")] }]);
+    const r = await runTurn([], "anota", {}, deps([write.tool], provider));
     expect(r.stop).toBe("awaiting_confirmation");
     expect(r.pending).toEqual(["w1"]);
     expect(write.calls).toHaveLength(0);
@@ -130,16 +131,11 @@ describe("runTurn", () => {
   it("runs the write tool only when approved", async () => {
     const write = fakeTool("write_it", { annotations: { readOnlyHint: false } });
     const history = [
-      user("anota"),
-      {
-        role: "assistant" as const,
-        content: [{ type: "tool_use" as const, id: "w1", name: "write_it", input: {} }],
-      },
+      { role: "user", content: "anota" },
+      { role: "assistant", content: [toolUse("w1", "write_it")] },
     ];
-    const { createMessage } = scripted([
-      { stop: "end_turn", content: [{ type: "text", text: "guardado" }] },
-    ]);
-    const r = await runTurn(history, { w1: "approve" }, deps([write.tool], createMessage));
+    const { provider } = scripted([{ stop: "end_turn", content: [{ type: "text", text: "ok" }] }]);
+    const r = await runTurn(history, null, { w1: "approve" }, deps([write.tool], provider));
     expect(write.calls).toHaveLength(1);
     expect(r.stop).toBe("end_turn");
   });
@@ -147,45 +143,73 @@ describe("runTurn", () => {
   it("tells the model when the admin rejects a write", async () => {
     const write = fakeTool("write_it", { annotations: { readOnlyHint: false } });
     const history = [
-      user("anota"),
-      {
-        role: "assistant" as const,
-        content: [{ type: "tool_use" as const, id: "w1", name: "write_it", input: {} }],
-      },
+      { role: "user", content: "anota" },
+      { role: "assistant", content: [toolUse("w1", "write_it")] },
     ];
-    const { createMessage } = scripted([
-      { stop: "end_turn", content: [{ type: "text", text: "ok" }] },
-    ]);
-    const r = await runTurn(history, { w1: "reject" }, deps([write.tool], createMessage));
+    const { provider } = scripted([{ stop: "end_turn", content: [{ type: "text", text: "ok" }] }]);
+    const r = await runTurn(history, null, { w1: "reject" }, deps([write.tool], provider));
     expect(write.calls).toHaveLength(0);
-    expect(
-      (must(r.messages[2]).content as { content: string; is_error: boolean }[])[0],
-    ).toMatchObject({
-      is_error: true,
-      content: REJECTED_TEXT,
-    });
+    const res = (must(r.messages[2]) as { content: { content: string; is_error: boolean }[] })
+      .content[0];
+    expect(res).toMatchObject({ is_error: true, content: REJECTED_TEXT });
   });
 
   it("caps the number of model calls per turn", async () => {
     const read = fakeTool("read_it");
     const loop = Array.from({ length: 20 }, (_, i) => ({
       stop: "tool_use",
-      content: [{ type: "tool_use", id: `t${i}`, name: "read_it", input: {} }],
+      content: [toolUse(`t${i}`, "read_it")],
     }));
-    const { createMessage, requests } = scripted(loop);
-    const r = await runTurn([user("hola")], {}, deps([read.tool], createMessage));
+    const { provider, requests } = scripted(loop);
+    const r = await runTurn([], "hola", {}, deps([read.tool], provider));
     expect(r.stop).toBe("max_steps");
     expect(requests.length).toBeLessThanOrEqual(12);
   });
 
-  it("does not run tools after a refusal", async () => {
+  it("never runs a tool call cut off by a refusal or max_tokens", async () => {
+    for (const stop of ["refusal", "max_tokens"]) {
+      const read = fakeTool("read_it");
+      const { provider } = scripted([{ stop, content: [toolUse("t1", "read_it")] }]);
+      const r = await runTurn([], "hola", {}, deps([read.tool], provider));
+      expect(r.stop).toBe(stop);
+      expect(read.calls).toHaveLength(0);
+    }
+  });
+
+  it("works with any provider through the neutral contract", async () => {
     const read = fakeTool("read_it");
-    const { createMessage } = scripted([
-      { stop: "refusal", content: [{ type: "tool_use", id: "t1", name: "read_it", input: {} }] },
-    ]);
-    const r = await runTurn([user("hola")], {}, deps([read.tool], createMessage));
-    expect(r.stop).toBe("refusal");
-    expect(read.calls).toHaveLength(0);
+    const steps: Step[] = [
+      {
+        message: { m: 1 },
+        calls: [{ id: "a", name: "read_it", input: {} }],
+        stop: "tool_use",
+        model: "x",
+      },
+      { message: { m: 2 }, calls: [], stop: "end_turn", model: "x" },
+    ];
+    const seen: unknown[][] = [];
+    const r = await runTurn(
+      [],
+      "hola",
+      {},
+      {
+        ...deps([read.tool], {
+          name: "gemini",
+          userMessage: (text) => ({ user: text }),
+          toolResultsMessage: (o) => ({ results: o }),
+          callsIn: () => [],
+          step: async (history) => {
+            seen.push([...history]);
+            return must(steps.shift());
+          },
+          describe: () => ({ kind: "other" }),
+        }),
+      },
+    );
+    expect(r.stop).toBe("end_turn");
+    expect(r.provider).toBe("gemini");
+    expect(read.calls).toHaveLength(1);
+    expect(seen[1]).toHaveLength(3); // user, model call, tool results
   });
 });
 
@@ -217,21 +241,21 @@ describe("fidelity with /api/mcp", () => {
       description: string;
       inputSchema: Record<string, unknown>;
     }[];
-    const ours = anthropicTools(TOOLS);
+    const ours = toolSpecs(TOOLS);
     expect(ours.map((t) => t.name)).toEqual(listed.map((t) => t.name));
     for (const t of ours) {
       const mcp = must(listed.find((l) => l.name === t.name));
       expect(t.description).toBe(mcp.description);
       const mcpSchema = { ...mcp.inputSchema };
       delete mcpSchema.$schema;
-      expect(t.input_schema).toEqual(mcpSchema);
+      expect(t.inputSchema).toEqual(mcpSchema);
     }
   });
 
   it("uses the server instructions as the system prompt", () => {
     const sys = systemPrompt(new Date("2026-12-16T12:00:00Z"));
-    expect(must(sys[0]).text).toContain(SERVER_INSTRUCTIONS);
-    expect(must(sys.at(-1)).text).toContain("2026-12-16");
+    expect(sys).toContain(SERVER_INSTRUCTIONS);
+    expect(sys).toContain("2026-12-16");
   });
 
   it("exposes every MCP prompt with its arguments", () => {
@@ -243,24 +267,5 @@ describe("fidelity with /api/mcp", () => {
       required: false,
       options: ["14", "30", "90"],
     });
-  });
-});
-
-describe("echoable", () => {
-  it("keeps everything when there was no fallback", () => {
-    const c = [{ type: "thinking" }, { type: "text" }] as never[];
-    expect(echoable(c)).toEqual(c);
-  });
-
-  it("drops thinking and tool_use from the declined attempt, keeping the fallback block", () => {
-    const c = [
-      { type: "thinking", n: 1 },
-      { type: "text", n: 2 },
-      { type: "tool_use", n: 3 },
-      { type: "fallback", n: 4 },
-      { type: "thinking", n: 5 },
-      { type: "tool_use", n: 6 },
-    ] as never[];
-    expect(echoable(c).map((b) => (b as unknown as { n: number }).n)).toEqual([2, 4, 5, 6]);
   });
 });

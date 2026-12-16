@@ -15,6 +15,7 @@
     "@anthropic-ai/sdk": "1.15.0",
     "@cd/db": "workspace:*",
     "@cd/tools": "workspace:*",
+    "@google/genai": "3.6.1",
     "@modelcontextprotocol/server": "2.5.0",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.120.0",

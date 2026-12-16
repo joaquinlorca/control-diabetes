@@ -27,7 +27,7 @@ Servidor **MCP remoto** para personas con diabetes que usan la Medtronic MiniMed
 
 ## Arquitectura (resumen)
 
-- `apps/mcp`: Next.js mínimo. Incluye `/api/mcp` (`mcp-handler` 2.x), `/login`, `/oauth/consent`, `/conexiones` y `.well-known/*`. No hay dashboard ni chat para usuarios. `/admin/playground` es una herramienta de desarrollo: solo admin (`ADMIN_USER_IDS`; cualquier otro recibe 404), corre el mismo registro de tools sobre `SyntheticDataSource` con la API de Anthropic (ADR-0022, `apps/mcp/README.md`).
+- `apps/mcp`: Next.js mínimo. Incluye `/api/mcp` (`mcp-handler` 2.x), `/login`, `/oauth/consent`, `/conexiones` y `.well-known/*`. No hay dashboard ni chat para usuarios. `/admin/playground` es una herramienta de desarrollo: solo admin (`ADMIN_USER_IDS`; cualquier otro recibe 404), corre el mismo registro de tools sobre `SyntheticDataSource` con un LLM externo, Gemini por defecto o Anthropic (ADR-0022, `apps/mcp/README.md`).
 - `apps/worker`: Python (uv, FastAPI). Expone `/sync` y `/admin/link`, protegidos con HMAC, y tiene el cliente CareLink vendorizado en `apps/worker/carelink/` (ver `UPSTREAM.md`). Lo dispara pg_cron mediante pg_net, solo cuando a algún vínculo le toca sincronizar.
 - `packages/analytics`: la **única** implementación de las métricas que calculamos nosotros (ventanas de varios días, GMI, CV, eventos, AGP, patrones, respuesta a comidas, stats de la 780G y highlights). Si CareLink ya entrega una métrica para la ventana pedida, se usa la de CareLink y no se recalcula (ADR-0015). Son funciones puras, deterministas y con tests.
 - `packages/db`: migraciones de Supabase (fuente de verdad del esquema) y tipos generados.

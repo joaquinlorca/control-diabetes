@@ -1,14 +1,13 @@
 /**
- * Tool-use loop of the admin playground (ADR-0022). It simulates how an MCP
- * client (Claude.ai) uses our server: same registry, same descriptions and
- * input schemas, same server instructions, same error texts. Tools run in
- * process over a synthetic data source (never a real account).
+ * Provider-neutral tool-use loop of the admin playground (ADR-0022). It
+ * simulates how an MCP client uses our server: same registry, same
+ * descriptions and input schemas, same server instructions, same error texts.
+ * Tools run in process over a synthetic data source (never a real account).
  *
- * Stateless: the browser keeps the conversation and sends it back each turn.
- * Nothing here persists or logs content (CLAUDE.md principle 4).
+ * Stateless: the browser keeps the native history and sends it back each
+ * turn. Nothing here persists or logs content (CLAUDE.md principle 4).
  */
 
-import type Anthropic from "@anthropic-ai/sdk";
 import {
   READ_ONLY_ANNOTATIONS,
   SERVER_INSTRUCTIONS,
@@ -19,19 +18,20 @@ import {
 import { z } from "zod";
 import { errorCode, toolErrorText } from "@/lib/mcp-server";
 import { logEvent } from "@/lib/log";
+import {
+  buildView,
+  type Provider,
+  type ToolCall,
+  type ToolOutcome,
+  type ToolSpec,
+  type ViewItem,
+} from "./provider";
 
-type MessageParam = Anthropic.Beta.Messages.BetaMessageParam;
-type ContentBlock = Anthropic.Beta.Messages.BetaContentBlock;
-type ToolResult = Anthropic.Beta.Messages.BetaToolResultBlockParam;
-type ToolUse = Anthropic.Beta.Messages.BetaToolUseBlock;
-type CreateParams = Anthropic.Beta.Messages.MessageCreateParamsNonStreaming;
-type Message = Anthropic.Beta.Messages.BetaMessage;
-
-export const DEFAULT_MODEL = "claude-opus-5-5";
-/** Hard cap of model calls per user turn (cost guard). */
+/** Hard cap of model calls per user turn (cost and quota guard). */
 export const MAX_STEPS = 12;
 export const REJECTED_TEXT =
   "La persona no autorizó esta acción, así que no se ejecutó. Pregúntale qué prefiere hacer.";
+export const UNKNOWN_TOOL_TEXT = "Herramienta desconocida.";
 
 export type Annotations = typeof READ_ONLY_ANNOTATIONS;
 
@@ -54,45 +54,20 @@ export function inputJsonSchema(tool: ToolDefinition): Record<string, unknown> {
   return schema;
 }
 
-export function anthropicTools(
-  tools: readonly ToolDefinition[],
-): Anthropic.Beta.Messages.BetaTool[] {
+export function toolSpecs(tools: readonly ToolDefinition[]): ToolSpec[] {
   return tools.map((t) => ({
     name: t.name,
     description: t.description,
-    input_schema: inputJsonSchema(t) as Anthropic.Beta.Messages.BetaTool.InputSchema,
+    inputSchema: inputJsonSchema(t),
   }));
 }
 
 const PREAMBLE =
-  "Eres Claude. La persona conectó el conector MCP «control-diabetes» y puedes usar sus herramientas. " +
+  "La persona conectó el conector MCP «control-diabetes» y puedes usar sus herramientas. " +
   "Estas son las instrucciones que publica ese servidor MCP:";
 
-/** Stable part first (cacheable), the date last. */
-export function systemPrompt(now: Date): Anthropic.Beta.Messages.BetaTextBlockParam[] {
-  return [
-    {
-      type: "text",
-      text: `${PREAMBLE}\n\n${SERVER_INSTRUCTIONS}`,
-      cache_control: { type: "ephemeral" },
-    },
-    { type: "text", text: `Fecha y hora actual (UTC): ${now.toISOString()}` },
-  ];
-}
-
-/**
- * Content to keep in the history. After a mid-output server-side fallback,
- * thinking and tool_use blocks before the last `fallback` block belong to the
- * declined attempt and must not be echoed back (the fallback block stays).
- */
-export function echoable(content: readonly ContentBlock[]): ContentBlock[] {
-  let boundary = -1;
-  content.forEach((b, i) => {
-    if (b.type === "fallback") boundary = i;
-  });
-  if (boundary < 0) return [...content];
-  const dropBefore = new Set(["thinking", "redacted_thinking", "tool_use"]);
-  return content.filter((b, i) => i >= boundary || !dropBefore.has(b.type));
+export function systemPrompt(now: Date): string {
+  return `${PREAMBLE}\n\n${SERVER_INSTRUCTIONS}\n\nFecha y hora actual (UTC): ${now.toISOString()}`;
 }
 
 export type Decisions = Record<string, "approve" | "reject">;
@@ -101,44 +76,35 @@ export type TurnStop =
   "end_turn" | "awaiting_confirmation" | "max_steps" | "max_tokens" | "refusal" | "other";
 
 export interface TurnResult {
-  messages: MessageParam[];
+  /** Native history (round-trips through the browser unchanged). */
+  messages: unknown[];
+  view: ViewItem[];
   stop: TurnStop;
-  /** tool_use ids waiting for the admin's confirmation. */
+  /** Tool call ids waiting for the admin's confirmation. */
   pending: string[];
   model: string | null;
+  provider: string;
 }
 
 export interface TurnDeps {
-  createMessage(params: CreateParams): Promise<Message>;
+  provider: Provider;
   tools: readonly ToolDefinition[];
   toolCtx: ToolContext;
-  model: string;
   now(): Date;
 }
 
-function toolUsesOf(message: MessageParam | undefined): ToolUse[] {
-  if (!message || message.role !== "assistant" || typeof message.content === "string") return [];
-  return message.content.filter((b): b is ToolUse => b.type === "tool_use");
-}
-
-async function runOne(use: ToolUse, deps: TurnDeps, decisions: Decisions): Promise<ToolResult> {
-  const tool = deps.tools.find((t) => t.name === use.name);
-  if (!tool) {
-    return {
-      type: "tool_result",
-      tool_use_id: use.id,
-      is_error: true,
-      content: "Herramienta desconocida.",
-    };
-  }
-  if (needsConfirmation(tool) && decisions[use.id] !== "approve") {
-    return { type: "tool_result", tool_use_id: use.id, is_error: true, content: REJECTED_TEXT };
+async function runOne(call: ToolCall, deps: TurnDeps, decisions: Decisions): Promise<ToolOutcome> {
+  const base = { id: call.id, name: call.name };
+  const tool = deps.tools.find((t) => t.name === call.name);
+  if (!tool) return { ...base, content: UNKNOWN_TOOL_TEXT, isError: true };
+  if (needsConfirmation(tool) && decisions[call.id] !== "approve") {
+    return { ...base, content: REJECTED_TEXT, isError: true };
   }
   const started = Date.now();
   try {
-    const out = await executeTool(tool, use.input, deps.toolCtx);
+    const out = await executeTool(tool, call.input, deps.toolCtx);
     logEvent("tool_call", { tool: tool.name, outcome: "ok", duration_ms: Date.now() - started });
-    return { type: "tool_result", tool_use_id: use.id, content: JSON.stringify(out) };
+    return { ...base, content: JSON.stringify(out), isError: false };
   } catch (e) {
     logEvent("tool_call", {
       tool: tool.name,
@@ -146,71 +112,65 @@ async function runOne(use: ToolUse, deps: TurnDeps, decisions: Decisions): Promi
       error_code: errorCode(e),
       duration_ms: Date.now() - started,
     });
-    return { type: "tool_result", tool_use_id: use.id, is_error: true, content: toolErrorText(e) };
+    return { ...base, content: toolErrorText(e), isError: true };
   }
 }
 
-function pendingConfirmations(uses: ToolUse[], deps: TurnDeps): string[] {
-  return uses
-    .filter((u) => {
-      const tool = deps.tools.find((t) => t.name === u.name);
+function needingConfirmation(calls: ToolCall[], deps: TurnDeps): string[] {
+  return calls
+    .filter((c) => {
+      const tool = deps.tools.find((t) => t.name === c.name);
       return tool !== undefined && needsConfirmation(tool);
     })
-    .map((u) => u.id);
+    .map((c) => c.id);
 }
 
 /**
- * Runs one user turn. If the history ends with tool calls (a turn that was
- * waiting for confirmation), they are resolved first with `decisions`.
+ * Runs one user turn. `text` starts a new user message; without it, the
+ * history must end with tool calls waiting for confirmation, which are
+ * resolved first with `decisions`.
  */
 export async function runTurn(
-  history: MessageParam[],
+  history: unknown[],
+  text: string | null,
   decisions: Decisions,
   deps: TurnDeps,
 ): Promise<TurnResult> {
+  const { provider } = deps;
   const messages = [...history];
   let model: string | null = null;
+  const done = (stop: TurnStop, pending: string[] = []): TurnResult => ({
+    messages,
+    view: buildView(provider, messages),
+    stop,
+    pending,
+    model,
+    provider: provider.name,
+  });
 
-  const waiting = toolUsesOf(messages.at(-1));
+  const waiting = messages.length > 0 ? provider.callsIn(messages.at(-1)) : [];
   if (waiting.length > 0) {
-    const results = await Promise.all(waiting.map((u) => runOne(u, deps, decisions)));
-    messages.push({ role: "user", content: results });
+    const outcomes = await Promise.all(waiting.map((c) => runOne(c, deps, decisions)));
+    messages.push(provider.toolResultsMessage(outcomes));
   }
+  if (text !== null) messages.push(provider.userMessage(text));
 
-  const tools = anthropicTools(deps.tools);
+  const specs = toolSpecs(deps.tools);
   for (let step = 0; step < MAX_STEPS; step++) {
-    const response = await deps.createMessage({
-      model: deps.model,
-      max_tokens: 16000,
-      thinking: { type: "adaptive", display: "summarized" },
-      betas: ["server-side-fallback-2026-07-01"],
-      fallbacks: "default",
-      system: systemPrompt(deps.now()),
-      tools,
-      messages,
-    });
-    model = response.model;
-    const content = echoable(response.content);
-    messages.push({ role: "assistant", content });
+    const result = await provider.step(messages, systemPrompt(deps.now()), specs);
+    model = result.model;
+    messages.push(result.message);
 
-    if (response.stop_reason === "refusal")
-      return { messages, stop: "refusal", pending: [], model };
-    if (response.stop_reason === "max_tokens")
-      return { messages, stop: "max_tokens", pending: [], model };
-    const uses = content.filter((b): b is ToolUse => b.type === "tool_use");
-    if (response.stop_reason !== "tool_use" || uses.length === 0) {
-      return {
-        messages,
-        stop: response.stop_reason === "end_turn" ? "end_turn" : "other",
-        pending: [],
-        model,
-      };
+    // A refusal or a cut-off output can leave a partial tool call: never run it.
+    if (result.stop === "refusal" || result.stop === "max_tokens") return done(result.stop);
+    if (result.stop !== "tool_use" || result.calls.length === 0) {
+      return done(result.stop === "end_turn" ? "end_turn" : "other");
     }
-    const pending = pendingConfirmations(uses, deps);
-    if (pending.length > 0) return { messages, stop: "awaiting_confirmation", pending, model };
+    const pending = needingConfirmation(result.calls, deps);
+    if (pending.length > 0) return done("awaiting_confirmation", pending);
 
-    const results = await Promise.all(uses.map((u) => runOne(u, deps, {})));
-    messages.push({ role: "user", content: results });
+    const outcomes = await Promise.all(result.calls.map((c) => runOne(c, deps, {})));
+    messages.push(provider.toolResultsMessage(outcomes));
   }
-  return { messages, stop: "max_steps", pending: [], model };
+  return done("max_steps");
 }

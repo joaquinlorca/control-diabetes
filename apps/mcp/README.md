@@ -7,8 +7,11 @@ Next.js mínimo: `/api/mcp`, login con magic link, consentimiento OAuth, `/conex
 Es un chat que simula cómo Claude usa este servidor MCP, para probar cambios en tools y prompts en el **deploy de preview de cada PR**, antes de mergear.
 
 - Corre el registro único de `packages/tools` en proceso: las mismas descripciones, schemas, instrucciones del servidor y textos de error que ve Claude.ai.
-- **Usa solo datos sintéticos** (`SyntheticDataSource`: 90 días inventados y deterministas). Nunca lee una cuenta real ni envía datos reales a Anthropic. Tu sesión solo sirve para comprobar que eres admin.
-- Llama a la Messages API de Anthropic (por defecto `claude-opus-5-5`, con pensamiento adaptativo y `fallbacks: "default"` ante rechazos) en un loop de tool use. Hay un máximo de 12 llamadas al modelo por turno.
+- **Usa solo datos sintéticos** (`SyntheticDataSource`: 90 días inventados y deterministas). Nunca lee una cuenta real ni envía datos reales a ningún proveedor de LLM. Tu sesión solo sirve para comprobar que eres admin.
+- El modelo lo pone un proveedor externo, en un loop de tool use con un máximo de 12 llamadas por turno:
+  - **Gemini** (por defecto si existe `GEMINI_API_KEY`): `gemini-flash-latest`, tier gratis, `@google/genai` con API `v1beta`. Reintenta 2 veces ante un 503 (alta demanda).
+  - **Anthropic** (`PLAYGROUND_PROVIDER=anthropic`, de pago): `claude-opus-5-5` con pensamiento adaptativo y `fallbacks: "default"`.
+- ⚠️ Con Gemini validas el **contrato** (schemas, descripciones, salidas, errores, prompts y confirmaciones), pero **no** cómo razona Claude. Para eso, prueba en Claude.ai o usa el proveedor Anthropic.
 - Muestra cada llamada a tool con su input y output (colapsables), y el resumen del razonamiento.
 - Permite elegir un prompt MCP con sus argumentos y reiniciar la conversación.
 - Las tools que escriben (`readOnlyHint: false` o `destructiveHint: true`) piden **Permitir / Rechazar** antes de ejecutarse, como Claude.ai.
@@ -19,16 +22,18 @@ Es un chat que simula cómo Claude usa este servidor MCP, para probar cambios en
 
 | Variable | Entorno | Qué es |
 |---|---|---|
-| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Production **y Preview** | Ya existen, pero hoy solo están en Production. Sin ellas, el preview no puede ni iniciar sesión. |
-| `ADMIN_USER_IDS` | Preview (y Production, si quieres el playground ahí) | UUIDs de `auth.users` separados por comas. Si está vacía, nadie entra. |
-| `ANTHROPIC_API_KEY` | **Solo Preview** (recomendado) | Secreto. Nunca en `NEXT_PUBLIC_*` ni en el repo. Si falta, la página lo dice y el chat se desactiva. |
-| `PLAYGROUND_MODEL` | opcional | Modelo alternativo (por ejemplo `claude-sonnet-5-5`). Por defecto: `claude-opus-5-5`. |
+| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Production **y Preview** (✅ copiadas a Preview el 2026-12-16) | Valores públicos de Supabase. Sin ellas, el preview no puede ni iniciar sesión. |
+| `ADMIN_USER_IDS` | Preview (✅ cargada el 2026-12-16; y Production, si quieres el playground ahí) | UUIDs de `auth.users` separados por comas. Si está vacía, nadie entra. |
+| `GEMINI_API_KEY` | **Solo Preview** (✅ cargada el 2026-12-16) | Secreto, de Google AI Studio (tier gratis). Si falta la key del proveedor elegido, la página lo dice y el chat se desactiva. |
+| `ANTHROPIC_API_KEY` | opcional, solo Preview | Secreto, de pago. Solo hace falta con `PLAYGROUND_PROVIDER=anthropic`. |
+| `PLAYGROUND_PROVIDER` | opcional | `gemini` o `anthropic`. Por defecto: `gemini` si existe `GEMINI_API_KEY`; si no, `anthropic`. |
+| `PLAYGROUND_MODEL` | opcional | Modelo del proveedor elegido. Por defecto: `gemini-flash-latest` o `claude-opus-5-5`. |
 
 Cómo cargarlas sin imprimir valores (el valor se pega cuando el CLI lo pide):
 
 ```bash
 npx vercel@latest env add ADMIN_USER_IDS preview --scope <equipo> --project control-diabetes-mcp
-npx vercel@latest env add ANTHROPIC_API_KEY preview --sensitive --scope <equipo> --project control-diabetes-mcp
+npx vercel@latest env add GEMINI_API_KEY preview --sensitive --scope <equipo> --project control-diabetes-mcp
 npx vercel@latest env add NEXT_PUBLIC_SUPABASE_URL preview --scope <equipo> --project control-diabetes-mcp
 npx vercel@latest env add NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY preview --scope <equipo> --project control-diabetes-mcp
 ```
@@ -45,7 +50,7 @@ Hay que agregar un comodín para los dominios de preview del proyecto. Por ejemp
 https://control-diabetes-*-<equipo>.vercel.app/**
 ```
 
-Ese patrón cubre las URLs por deploy (`control-diabetes-<hash>-<equipo>.vercel.app`) y por rama (`control-diabetes-mcp-git-<rama>-<equipo>.vercel.app`). En los comodines de Supabase, `*` no cruza `.` ni `/`. ⚠️ No está verificado en vivo cuál es la lista actual de Redirect URLs del proyecto.
+Ese patrón cubre las URLs por deploy (`control-diabetes-<hash>-<equipo>.vercel.app`) y por rama (`control-diabetes-mcp-git-<rama>-<equipo>.vercel.app`). En los comodines de Supabase, `*` no cruza `.` ni `/`. ✅ Agregado el 2026-12-16 con la Management API. La lista quedó con la URL de producción (`/auth/callback`) más el comodín de previews, y el Site URL sigue siendo producción.
 
 ### Vercel Deployment Protection
 

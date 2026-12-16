@@ -6,6 +6,7 @@
 import type { ToolContext } from "@cd/tools";
 import { describe, expect, it, vi } from "vitest";
 import { isAdmin, parseAdminIds, resolveAdmin, sameOrigin, type SessionReader } from "./admin";
+import { anthropicProvider } from "./anthropic";
 import { defaultDeps, makeChatHandler, makePromptHandler, type HandlerDeps } from "./handlers";
 
 const ADMIN = "00000000-0000-4000-8000-0000000000ad";
@@ -57,10 +58,10 @@ function deps(admin: boolean, over: Partial<HandlerDeps> = {}): HandlerDeps {
     ...defaultDeps,
     requireAdmin: async () => (admin ? { userId: ADMIN } : null),
     toolContext: () => ({}) as ToolContext,
-    apiKey: () => "test-key",
-    createMessage: () => async () => {
-      throw new Error("model must not be called");
-    },
+    provider: () =>
+      anthropicProvider(async () => {
+        throw new Error("model must not be called");
+      }, "claude-opus-5-5"),
     ...over,
   };
 }
@@ -72,16 +73,16 @@ const post = (body: unknown, origin = "https://app.test") =>
     body: JSON.stringify(body),
   });
 
-const chatBody = { messages: [{ role: "user", content: "hola" }] };
+const chatBody = { messages: [], text: "hola" };
 
 describe("playground handlers", () => {
   it("a non-admin gets a bare 404 and the model is never called", async () => {
-    const createMessage = vi.fn();
-    const chat = makeChatHandler(deps(false, { createMessage }));
+    const provider = vi.fn();
+    const chat = makeChatHandler(deps(false, { provider }));
     const res = await chat(post(chatBody));
     expect(res.status).toBe(404);
     expect(await res.text()).toBe("Not Found");
-    expect(createMessage).not.toHaveBeenCalled();
+    expect(provider).not.toHaveBeenCalled();
 
     const prompt = makePromptHandler(deps(false));
     expect((await prompt(post({ name: "preparar_consulta" }))).status).toBe(404);
@@ -93,13 +94,16 @@ describe("playground handlers", () => {
   });
 
   it("says when the API key is missing instead of failing", async () => {
-    const res = await makeChatHandler(deps(true, { apiKey: () => undefined }))(post(chatBody));
+    const res = await makeChatHandler(deps(true, { provider: () => null }))(post(chatBody));
     expect(res.status).toBe(503);
     expect(await res.json()).toEqual({ error: "missing_api_key" });
   });
 
   it("rejects malformed bodies", async () => {
     const res = await makeChatHandler(deps(true))(post({ messages: [] }));
+    expect(res.status).toBe(400);
+    const blank = await makeChatHandler(deps(true))(post({ messages: [], text: "   " }));
+    expect(blank.status).toBe(400);
     expect(res.status).toBe(400);
   });
 
@@ -109,12 +113,16 @@ describe("playground handlers", () => {
       deps(true, {
         toolContext,
         tools: [],
-        createMessage: () => async () =>
-          ({
-            model: "fake",
-            stop_reason: "end_turn",
-            content: [{ type: "text", text: "hola" }],
-          }) as never,
+        provider: () =>
+          anthropicProvider(
+            async () =>
+              ({
+                model: "fake",
+                stop_reason: "end_turn",
+                content: [{ type: "text", text: "hola" }],
+              }) as never,
+            "claude-opus-5-5",
+          ),
       }),
     );
     const res = await chat(post(chatBody));
@@ -123,14 +131,19 @@ describe("playground handlers", () => {
     const body = await res.json();
     expect(body.stop).toBe("end_turn");
     expect(body.messages).toHaveLength(2);
+    expect(body.view).toEqual([
+      { role: "user", text: "hola" },
+      { role: "assistant", parts: [{ type: "text", text: "hola" }] },
+    ]);
   });
 
   it("does not leak API error details", async () => {
     const chat = makeChatHandler(
       deps(true, {
-        createMessage: () => async () => {
-          throw new Error("upstream said something sensitive");
-        },
+        provider: () =>
+          anthropicProvider(async () => {
+            throw new Error("upstream said something sensitive");
+          }, "claude-opus-5-5"),
       }),
     );
     const res = await chat(post(chatBody));
