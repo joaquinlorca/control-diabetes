@@ -1,0 +1,265 @@
+/**
+ * Synthetic, deterministic data source for the admin playground (ADR-0022).
+ * It implements the same DataSource contract as SupabaseDataSource, so the
+ * tools run unchanged, but every value is invented: no real person's data is
+ * ever read or sent to an LLM provider from the playground (CLAUDE.md).
+ *
+ * Values depend only on the timestamp (hash-based noise on a 5-minute grid),
+ * so the same instant gives the same reading across requests and the
+ * conversation stays coherent while `now` moves forward.
+ */
+
+import {
+  MINUTE_MS,
+  type DeviceEvent,
+  type InsulinEvent,
+  type PumpSnapshot,
+  type Reading,
+} from "@cd/analytics";
+import type {
+  CarelinkMetrics,
+  DataSource,
+  Meal,
+  Profile,
+  StatusSnapshot,
+  SyncInfo,
+  TouchResult,
+} from "./data";
+
+const STEP = 5 * MINUTE_MS;
+const HOUR = 60 * MINUTE_MS;
+const DAY = 24 * HOUR;
+/** Synthetic person lives in Chile; a fixed -03:00 offset is enough for invented data. */
+const OFFSET_MS = -3 * HOUR;
+
+/** Deterministic pseudo-random number in [0, 1) from integers (no global state). */
+export function hash01(...xs: number[]): number {
+  let h = 0x9e3779b9;
+  for (const x of xs) {
+    h = Math.imul(h ^ (x | 0), 0x85ebca6b);
+    h = Math.imul(h ^ Math.floor(x / 4294967296), 0xc2b2ae35);
+    h ^= h >>> 16;
+  }
+  h = Math.imul(h ^ (h >>> 13), 0x27d4eb2d);
+  h ^= h >>> 15;
+  return (h >>> 0) / 4294967296;
+}
+
+interface DayPlan {
+  meals: Meal[];
+  /** Night with a mild low around 03:00. */
+  lowNight: boolean;
+  /** Sensor gap start (local day start + offset), or null. */
+  gapStart: number | null;
+  /** Manual-mode window start, or null. */
+  manualStart: number | null;
+}
+
+const MEAL_SLOTS: readonly { hour: number; carbs: [number, number] }[] = [
+  { hour: 8, carbs: [30, 55] },
+  { hour: 13.5, carbs: [45, 80] },
+  { hour: 20.5, carbs: [40, 75] },
+];
+
+/** Start (UTC ms) of the local day that contains `ts`. */
+function localDayStart(ts: number): number {
+  return Math.floor((ts + OFFSET_MS) / DAY) * DAY - OFFSET_MS;
+}
+
+function planFor(dayStart: number): DayPlan {
+  const d = Math.round(dayStart / DAY);
+  const meals = MEAL_SLOTS.map((slot, i) => {
+    const shift = (hash01(d, i, 1) - 0.5) * 90 * MINUTE_MS;
+    const [lo, hi] = slot.carbs;
+    const ts = Math.round((dayStart + slot.hour * HOUR + shift) / STEP) * STEP;
+    return { ts, carbsG: Math.round(lo + hash01(d, i, 2) * (hi - lo)) };
+  });
+  return {
+    meals,
+    lowNight: hash01(d, 7) < 0.25,
+    gapStart: hash01(d, 8) < 0.12 ? dayStart + (10 + Math.floor(hash01(d, 9) * 8)) * HOUR : null,
+    manualStart:
+      hash01(d, 10) < 0.15 ? dayStart + (11 + Math.floor(hash01(d, 11) * 6)) * HOUR : null,
+  };
+}
+
+/** Meal response: gamma-like curve, peak ~60-75 min after eating, back in ~3 h. */
+function mealEffect(dt: number, carbs: number, d: number): number {
+  if (dt < 0 || dt > 4 * HOUR) return 0;
+  const t = dt / HOUR;
+  const peak = carbs * (1.3 + hash01(d, carbs) * 0.9);
+  return peak * (t / 1.1) * Math.exp(1 - t / 1.1) * (t < 3.5 ? 1 : (4 - t) / 0.5);
+}
+
+function glucoseAt(ts: number): number | null {
+  const dayStart = localDayStart(ts);
+  const plan = planFor(dayStart);
+  if (plan.gapStart !== null && ts >= plan.gapStart && ts < plan.gapStart + 2 * HOUR) return null;
+  const d = Math.round(dayStart / DAY);
+  const hour = (ts - dayStart) / HOUR;
+  let g = 118 + (hash01(d, 3) - 0.5) * 20;
+  g += 22 * Math.exp(-((hour - 6.5) ** 2) / 3); // dawn phenomenon
+  g += 9 * Math.sin((2 * Math.PI * hour) / 7 + hash01(d, 4) * 6);
+  for (const plan2 of [planFor(dayStart - DAY), plan]) {
+    for (const m of plan2.meals) g += mealEffect(ts - m.ts, m.carbsG, d);
+  }
+  if (plan.lowNight) g -= 70 * Math.exp(-((hour - 3) ** 2) / 0.8);
+  g += (hash01(Math.round(ts / STEP), 5) - 0.5) * 10;
+  return Math.max(40, Math.min(400, Math.round(g)));
+}
+
+const TRENDS = ["DOWN_DOUBLE", "DOWN", "NONE", "UP", "UP_DOUBLE"] as const;
+
+export class SyntheticDataSource implements DataSource {
+  readonly #now: number;
+  readonly #first: number;
+
+  /** @param now current time (epoch ms) @param days history length kept by the fake service */
+  constructor(now: number, days = 90) {
+    this.#now = Math.floor(now / STEP) * STEP - STEP;
+    this.#first = localDayStart(this.#now - days * DAY);
+  }
+
+  #slots(start: number, end: number): number[] {
+    const from = Math.max(Math.ceil(start / STEP) * STEP, this.#first);
+    const to = Math.min(end, this.#now + 1);
+    const out: number[] = [];
+    for (let t = from; t < to; t += STEP) out.push(t);
+    return out;
+  }
+
+  #mealsIn(start: number, end: number): Meal[] {
+    const out: Meal[] = [];
+    for (let day = localDayStart(Math.max(start, this.#first)); day < end; day += DAY) {
+      for (const m of planFor(day).meals)
+        if (m.ts >= start && m.ts < end && m.ts >= this.#first && m.ts <= this.#now) out.push(m);
+    }
+    return out;
+  }
+
+  async profile(): Promise<Profile> {
+    return { timezone: "America/Santiago", targetLow: 70, targetHigh: 180 };
+  }
+
+  async syncInfo(): Promise<SyncInfo> {
+    return { status: "ok", lastSyncedAt: this.#now };
+  }
+
+  async touch(): Promise<TouchResult> {
+    return { requested: false };
+  }
+
+  async readings(start: number, end: number): Promise<Reading[]> {
+    const out: Reading[] = [];
+    for (const ts of this.#slots(start, end)) {
+      const mgDl = glucoseAt(ts);
+      if (mgDl !== null) out.push({ ts, mgDl });
+    }
+    return out;
+  }
+
+  async latestReading(): Promise<Reading | null> {
+    const recent = await this.readings(this.#now - 3 * HOUR, this.#now + 1);
+    return recent.at(-1) ?? null;
+  }
+
+  async firstReadingAt(): Promise<number | null> {
+    return this.#first;
+  }
+
+  async insulin(start: number, end: number): Promise<InsulinEvent[]> {
+    const out: InsulinEvent[] = [];
+    for (const ts of this.#slots(start, end)) {
+      const g = glucoseAt(ts) ?? 140;
+      const base = 0.04 + Math.max(0, g - 110) / 2500;
+      out.push({
+        ts,
+        kind: "auto_basal",
+        units: Math.round((base + hash01(ts / STEP, 6) * 0.03) * 100) / 100,
+      });
+      if (g > 190 && hash01(ts / STEP, 12) < 0.08) {
+        out.push({
+          ts,
+          kind: "auto_correction",
+          units: Math.round((0.3 + hash01(ts / STEP, 13) * 0.9) * 10) / 10,
+        });
+      }
+    }
+    for (const m of this.#mealsIn(start, end)) {
+      out.push({ ts: m.ts, kind: "manual_bolus", units: Math.round((m.carbsG / 11) * 10) / 10 });
+    }
+    return out.sort((a, b) => a.ts - b.ts);
+  }
+
+  async deviceEvents(start: number, end: number): Promise<DeviceEvent[]> {
+    const out: DeviceEvent[] = [];
+    for (let day = localDayStart(Math.max(start, this.#first)); day < end; day += DAY) {
+      if (!planFor(day).lowNight) continue;
+      const ts = day + 2.75 * HOUR;
+      if (ts >= start && ts < end && ts <= this.#now) {
+        out.push({ ts, kind: "low_glucose_suspend", suspended: true });
+        out.push({ ts: ts + 30 * MINUTE_MS, kind: "low_glucose_suspend", suspended: false });
+      }
+    }
+    return out.filter((e) => e.ts >= start && e.ts < end && e.ts <= this.#now);
+  }
+
+  async meals(start: number, end: number): Promise<Meal[]> {
+    return this.#mealsIn(start, end);
+  }
+
+  async snapshots(start: number, end: number): Promise<PumpSnapshot[]> {
+    const out: PumpSnapshot[] = [];
+    const from = Math.ceil((start - 35 * MINUTE_MS) / (15 * MINUTE_MS)) * 15 * MINUTE_MS;
+    for (
+      let t = Math.max(from, this.#first);
+      t < Math.min(end, this.#now + 1);
+      t += 15 * MINUTE_MS
+    ) {
+      const m = planFor(localDayStart(t)).manualStart;
+      const manual = m !== null && t >= m && t < m + 2 * HOUR;
+      out.push({ capturedAt: t, shieldState: manual ? "MANUAL" : "AUTO_BASAL" });
+    }
+    return out;
+  }
+
+  async latestSnapshot(): Promise<StatusSnapshot | null> {
+    const latest = await this.latestReading();
+    const prev = latest ? glucoseAt(latest.ts - 3 * STEP) : null;
+    const delta = latest && prev !== null ? (latest.mgDl - prev) / 15 : 0;
+    const trend = TRENDS[Math.max(0, Math.min(4, Math.round(delta) + 2))] ?? "NONE";
+    const n = this.#now / STEP;
+    return {
+      capturedAt: this.#now,
+      lastSgMgDl: latest?.mgDl ?? null,
+      lastSgAt: latest?.ts ?? null,
+      lastSgTrend: trend,
+      activeInsulinUnits: Math.round(hash01(n, 20) * 30) / 10,
+      shieldState: "AUTO_BASAL",
+      readinessState: null,
+      sensorState: "SG_NORMAL",
+      sensorRemainingMin: Math.round(hash01(Math.floor(n / 288), 21) * 10080),
+      reservoirUnits: Math.round(40 + hash01(Math.floor(n / 288), 22) * 200),
+      reservoirPct: null,
+      pumpBatteryPct: 25 + Math.round(hash01(Math.floor(n / 288), 23) * 75),
+      pumpSuspended: false,
+      pumpCommOk: true,
+      conduitBatteryPct: 60,
+      conduitInRange: true,
+    };
+  }
+
+  async latestCarelinkMetrics(): Promise<CarelinkMetrics | null> {
+    const day = await this.readings(this.#now - DAY, this.#now + 1);
+    if (day.length === 0) return null;
+    const pct = (f: (r: Reading) => boolean) =>
+      Math.round((day.filter(f).length / day.length) * 100);
+    return {
+      capturedAt: this.#now,
+      timeInRangePct: pct((r) => r.mgDl >= 70 && r.mgDl <= 180),
+      averageSg: Math.round(day.reduce((s, r) => s + r.mgDl, 0) / day.length),
+      belowPct: pct((r) => r.mgDl < 70),
+      abovePct: pct((r) => r.mgDl > 180),
+    };
+  }
+}

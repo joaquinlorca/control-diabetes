@@ -12,12 +12,12 @@ Un **servidor MCP remoto** (con OAuth) que conecta los datos de la MiniMed 780G 
 **Fase personal:** un único usuario de prueba. La escala (más usuarios, pool de cuentas Care Partner, legal, planes pagos) se ve después (Etapa 5+). Una web completa queda como posibilidad futura, no comprometida.
 
 **Componentes:**
-- `apps/mcp`: Next.js mínimo. Contiene el endpoint MCP, el login (magic link), la pantalla de consentimiento OAuth y "Conexiones activas". **No tiene dashboard ni chat.**
+- `apps/mcp`: Next.js mínimo. Contiene el endpoint MCP, el login (magic link), la pantalla de consentimiento OAuth y "Conexiones activas". **No tiene dashboard ni chat para usuarios.** Solo tiene un playground de admin con datos sintéticos, para probar los PRs (ADR-0022).
 - `apps/worker`: Python. Hace la ingesta desde CareLink.
 - `packages/analytics`: TypeScript. Calcula solo las métricas que CareLink no entrega (ADR-0015).
 
 **No objetivos:**
-- Web con dashboard o chat propio.
+- Web con dashboard o chat propio. El playground de admin (ADR-0022) es una herramienta de desarrollo, no producto.
 - LLM en nuestro backend.
 - Otras marcas (Dexcom, Libre), aunque la arquitectura no lo impide.
 - App nativa.
@@ -87,6 +87,7 @@ Un **servidor MCP remoto** (con OAuth) que conecta los datos de la MiniMed 780G 
 | 16 | Worker con rol propio `carelink_worker` por el pooler | [0016](adr/0016-acceso-del-worker-a-postgres.md) |
 | 17 | Timestamps locales de CareLink a UTC | [0017](adr/0017-timestamps-locales-a-utc.md) |
 | 19 | **Sync bajo demanda desde el MCP** con una RPC y pg_net, sin secretos en `apps/mcp` | [0019](adr/0019-sync-bajo-demanda-desde-el-mcp.md) |
+| 22 | **Playground solo para admin** para probar tools y prompts en los previews de cada PR, con datos sintéticos (excepción acotada al ADR-0012) | [0022](adr/0022-playground-admin-del-mcp.md) |
 
 ## 4. Arquitectura
 

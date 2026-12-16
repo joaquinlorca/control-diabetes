@@ -14,6 +14,7 @@
 **Opción 2.**
 - `apps/web` pasa a llamarse **`apps/mcp`**: un Next.js mínimo con `/api/mcp`, `/login` (magic link), `/oauth/consent`, `/conexiones` y `.well-known/*`. No tiene dashboard ni chat.
 - **No hay LLM en nuestro backend.** El razonamiento, los gráficos y la visión (fotos de comida) los hace el cliente MCP del usuario.
+- **Excepción acotada (ADR-0022, 2026-12-16):** existe un playground **solo para admin** (`/admin/playground`) que llama a la API de Anthropic para probar tools y prompts en los previews. Usa únicamente datos sintéticos, nunca es visible para usuarios finales y no es una función del producto.
 
 ## Consecuencias
 

@@ -4,3 +4,4 @@ export * from "./prompts";
 export * from "./registry";
 export * from "./supabase-source";
 export * from "./text";
+export * from "./synthetic";

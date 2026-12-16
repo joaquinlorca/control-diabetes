@@ -12,6 +12,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "1.15.0",
     "@cd/db": "workspace:*",
     "@cd/tools": "workspace:*",
     "@modelcontextprotocol/server": "2.5.0",
