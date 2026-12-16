@@ -23,7 +23,7 @@
 ## Actualización (2026-12-15, Etapa 3)
 
 - **Referencias cortas en vez de IDs:** las salidas nunca exponen el UUID (principio 7). Cada anotación se identifica con `annotation_ref` = `m-` (comida) o `t-` (etiqueta) + los primeros 8 dígitos hex del UUID. `delete_annotation` busca por rango de UUID (`prefix-0000…` a `prefix-ffff…`) con RLS. Si la referencia coincidiera con más de una fila propia (improbable: 2³² combinaciones por usuario), no borra nada y pide usar `list_annotations`.
-- **Columna nueva `meal_annotations.high_fat_protein boolean`** (nullable; migración `20261215200000_meal_fat_protein.sql`). Cuando es null, la clasificación grasa se infiere por palabras clave (ADR-0020).
+- **Columna nueva `meal_annotations.high_fat_protein boolean`** (nullable; migración `20261216045956_meal_fat_protein.sql`). Cuando es null, la clasificación grasa se infiere por palabras clave (ADR-0020).
 - **Hora:** se acepta hora local `YYYY-MM-DDTHH:MM` (zona del perfil) o ISO con offset; como máximo 15 min en el futuro y un año en el pasado. El fin de una etiqueta puede estar en el futuro.
 - **Asociación con la bomba:** al anotar una comida se busca el marcador MEAL más cercano (±60 min) y el bolo manual entre 30 min antes y 60 min después; la salida muestra gramos ingresados, bolo entregado y minutos entre comida y bolo. No se guarda el vínculo: se recalcula en cada lectura, así funciona aunque el marcador llegue en una sincronización posterior.
 - **Anotaciones MCP:** `annotate_meal` y `add_context_tag` con `readOnlyHint: false`; `delete_annotation` además con `destructiveHint: true`. Todas con `openWorldHint: false`. Tests en `safety.test.ts` y `mcp-server.test.ts`; RLS en `08_annotations.sql` (pgTAP).
