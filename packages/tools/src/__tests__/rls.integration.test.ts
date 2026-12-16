@@ -129,7 +129,11 @@ describe.skipIf(!enabled)("RLS through the tools (local Supabase)", () => {
     const listB = (await executeTool(listAnnotations, {}, ctxAs(b.token))) as Out;
     expect(listB.meals).toEqual([]);
     expect(listB.context_tags).toEqual([]);
-    const simB = (await executeTool(findSimilarMealsTool, { query: "pizza" }, ctxAs(b.token))) as Out;
+    const simB = (await executeTool(
+      findSimilarMealsTool,
+      { query: "pizza" },
+      ctxAs(b.token),
+    )) as Out;
     expect(simB.matches).toEqual([]);
 
     // B cannot delete A's annotation, even knowing its ref.
