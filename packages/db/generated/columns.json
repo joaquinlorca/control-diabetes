@@ -115,6 +115,30 @@
   },
   {
     "table_schema": "private",
+    "table_name": "playground_usage",
+    "columns": [
+      {
+        "name": "bucket",
+        "type": "text",
+        "nullable": false,
+        "has_default": false
+      },
+      {
+        "name": "day",
+        "type": "date",
+        "nullable": false,
+        "has_default": false
+      },
+      {
+        "name": "count",
+        "type": "int4",
+        "nullable": false,
+        "has_default": false
+      }
+    ]
+  },
+  {
+    "table_schema": "private",
     "table_name": "source_credentials",
     "columns": [
       {

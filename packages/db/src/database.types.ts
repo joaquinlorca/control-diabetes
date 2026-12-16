@@ -414,6 +414,7 @@ export type Database = {
     Functions: {
       delete_my_account: { Args: never; Returns: undefined }
       mcp_touch: { Args: { p_request_sync?: boolean }; Returns: Json }
+      playground_take: { Args: { p_ip_hash: string }; Returns: Json }
       record_consent: { Args: { p_version: string }; Returns: string }
     }
     Enums: {

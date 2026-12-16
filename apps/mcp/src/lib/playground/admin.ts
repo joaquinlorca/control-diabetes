@@ -1,7 +1,7 @@
 /**
- * Admin-only access for the MCP playground (ADR-0022). Anyone who is not an
- * allowlisted admin gets a 404: the route must look like it does not exist.
- * The session only identifies the admin: the playground never reads real data.
+ * Admins of the public MCP demo (ADR-0022): allowlisted users skip the daily
+ * question limit. The session only identifies the admin: the demo never reads
+ * real data.
  */
 
 import { supabaseServer } from "@/lib/supabase/server";
@@ -33,7 +33,7 @@ export interface SessionReader {
   getUserId(): Promise<string | null>;
 }
 
-/** Returns the admin session, or null (the caller answers 404). */
+/** Returns the admin session, or null (a regular visitor, with the daily limit). */
 export async function resolveAdmin(
   reader: SessionReader,
   rawAllowlist: string | undefined,
@@ -55,10 +55,13 @@ export async function supabaseSessionReader(): Promise<SessionReader> {
 }
 
 export async function requireAdmin(): Promise<AdminSession | null> {
-  return resolveAdmin(await supabaseSessionReader(), process.env.ADMIN_USER_IDS);
+  const raw = process.env.ADMIN_USER_IDS;
+  // No allowlist: nobody is admin, and Supabase is not even needed.
+  if (parseAdminIds(raw).size === 0) return null;
+  return resolveAdmin(await supabaseSessionReader(), raw);
 }
 
-/** Same-origin check for the playground POST handlers (defense in depth on top of SameSite cookies). */
+/** Same-origin check for the demo POST handlers: only our own page may call them from a browser. */
 export function sameOrigin(request: Request): boolean {
   const origin = request.headers.get("origin");
   if (!origin) return false;

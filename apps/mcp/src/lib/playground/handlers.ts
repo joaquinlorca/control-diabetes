@@ -1,8 +1,9 @@
 /**
- * Route handlers of the admin playground (ADR-0022), with injectable
- * dependencies so the access rules are unit-tested. Every refusal is a bare
- * 404, the same as a route that does not exist. Tools and prompts run over
- * SyntheticDataSource: no real data is read or sent to any LLM provider.
+ * Route handlers of the public MCP demo (ADR-0022), with injectable
+ * dependencies so the access rules are unit-tested. Anyone can use it, within
+ * a daily question limit per IP; allowlisted admins have no limit. Tools and
+ * prompts run over SyntheticDataSource: no real data is read or sent to any
+ * LLM provider.
  */
 
 import Anthropic from "@anthropic-ai/sdk";
@@ -18,6 +19,7 @@ import {
 import { z } from "zod";
 import { logEvent } from "@/lib/log";
 import { requireAdmin, sameOrigin, type AdminSession } from "./admin";
+import { clientIp, ipHash, supabaseLimiter, type Limiter } from "./limit";
 import { runTurn } from "./agent";
 import { ANTHROPIC_DEFAULT_MODEL, anthropicProvider } from "./anthropic";
 import { GEMINI_API_VERSION, GEMINI_DEFAULT_MODEL, geminiProvider } from "./gemini";
@@ -56,7 +58,11 @@ export function providerConfig(
 }
 
 export interface HandlerDeps {
+  /** Admins (ADMIN_USER_IDS) skip the question limit. */
   requireAdmin(): Promise<AdminSession | null>;
+  limiter(): Limiter;
+  /** Secret salt for the IP hash; without it the demo is closed to non-admins. */
+  ipSalt(): string | undefined;
   /** Tool context over synthetic data only: the playground never reads a real account. */
   toolContext(): ToolContext;
   /** The configured provider, or null when its API key is missing. */
@@ -90,21 +96,23 @@ export function syntheticContext(): ToolContext {
 
 export const defaultDeps: HandlerDeps = {
   requireAdmin,
+  limiter: supabaseLimiter,
+  ipSalt: () => process.env.PLAYGROUND_IP_SALT || undefined,
   toolContext: syntheticContext,
   provider: defaultProvider,
   tools: TOOLS,
   prompts: PROMPTS,
 };
 
-const notFound = () => new Response("Not Found", { status: 404 });
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
     status,
     headers: { "content-type": "application/json", "cache-control": "no-store" },
   });
 
-/** ~1 MB of history per turn is plenty for a test conversation. */
-const MAX_BODY = 1_000_000;
+/** A public demo conversation stays small: this also bounds the tokens per turn. */
+const MAX_BODY = 300_000;
+const MAX_MESSAGES = 80;
 
 async function readJson(request: Request): Promise<unknown> {
   const text = await request.text();
@@ -112,19 +120,14 @@ async function readJson(request: Request): Promise<unknown> {
   return JSON.parse(text);
 }
 
-async function guard(request: Request, deps: HandlerDeps): Promise<AdminSession | null> {
-  const admin = await deps.requireAdmin();
-  if (!admin) return null;
-  // Only checked once we know it is an admin: nobody else learns the route exists.
-  if (!sameOrigin(request)) return null;
-  return admin;
-}
+/** Only our own page may call these handlers from a browser. */
+const crossOrigin = () => json({ error: "bad_origin" }, 403);
 
 const ChatBody = z
   .object({
     /** Native history of the configured provider, as returned by the previous turn. */
-    messages: z.array(z.record(z.string(), z.unknown())).default([]),
-    text: z.string().trim().min(1).max(20_000).nullable().default(null),
+    messages: z.array(z.record(z.string(), z.unknown())).max(MAX_MESSAGES).default([]),
+    text: z.string().trim().min(1).max(2_000).nullable().default(null),
     decisions: z.record(z.string(), z.enum(["approve", "reject"])).default({}),
   })
   .refine((b) => b.text !== null || b.messages.length > 0);
@@ -138,8 +141,7 @@ function upstreamCode(e: unknown): string {
 
 export function makeChatHandler(deps: HandlerDeps = defaultDeps) {
   return async (request: Request): Promise<Response> => {
-    const admin = await guard(request, deps);
-    if (!admin) return notFound();
+    if (!sameOrigin(request)) return crossOrigin();
     const provider = deps.provider();
     if (!provider) return json({ error: "missing_api_key" }, 503);
 
@@ -148,6 +150,26 @@ export function makeChatHandler(deps: HandlerDeps = defaultDeps) {
       body = ChatBody.parse(await readJson(request));
     } catch {
       return json({ error: "bad_request" }, 400);
+    }
+
+    // Every model call counts, continuations included: the history comes from the browser.
+    let remaining: number | null = null;
+    const admin = await deps.requireAdmin();
+    if (!admin) {
+      const salt = deps.ipSalt();
+      if (!salt) return json({ error: "not_configured" }, 503);
+      let take;
+      try {
+        take = await deps.limiter().take(ipHash(clientIp(request), salt));
+      } catch {
+        logEvent("playground_limit", { outcome: "error" });
+        return json({ error: "limit_unavailable" }, 503);
+      }
+      if (!take.allowed) {
+        logEvent("playground_limit", { outcome: `refused_${take.reason ?? "global"}` });
+        return json({ error: take.reason === "ip" ? "limit_ip" : "limit_global" }, 429);
+      }
+      remaining = take.remaining;
     }
 
     const started = Date.now();
@@ -159,7 +181,7 @@ export function makeChatHandler(deps: HandlerDeps = defaultDeps) {
         now: () => new Date(),
       });
       logEvent("playground_turn", { outcome: result.stop, duration_ms: Date.now() - started });
-      return json(result);
+      return json({ ...result, remaining });
     } catch (e) {
       const code = upstreamCode(e);
       logEvent("playground_turn", {
@@ -179,8 +201,8 @@ const PromptBody = z.object({
 
 export function makePromptHandler(deps: HandlerDeps = defaultDeps) {
   return async (request: Request): Promise<Response> => {
-    const admin = await guard(request, deps);
-    if (!admin) return notFound();
+    // No model call here, so no limit: it only renders a prompt over synthetic data.
+    if (!sameOrigin(request)) return crossOrigin();
 
     let body: z.infer<typeof PromptBody>;
     try {

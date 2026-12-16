@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Admin playground UI (ADR-0022). The conversation lives only in this tab's
+ * Public MCP demo UI (ADR-0022). The conversation lives only in this tab's
  * memory: nothing is persisted. It renders the provider-neutral `view` and
  * sends the provider's native history back unchanged. Every tool call shows
  * its input and output. Data is synthetic, never a real account.
@@ -16,6 +16,8 @@ interface Props {
   model: string;
   keyVar: string;
   hasApiKey: boolean;
+  /** Admins have no daily limit and see the provider details. */
+  isAdmin: boolean;
   tools: ToolMeta[];
   prompts: PromptMeta[];
 }
@@ -39,7 +41,7 @@ function pretty(value: unknown): string {
   return JSON.stringify(value, null, 2);
 }
 
-export function Playground({ provider, model, keyVar, hasApiKey, tools, prompts }: Props) {
+export function Playground({ provider, model, keyVar, hasApiKey, isAdmin, tools, prompts }: Props) {
   const [messages, setMessages] = useState<unknown[]>([]);
   const [view, setView] = useState<ViewItem[]>([]);
   const [pending, setPending] = useState<string[]>([]);
@@ -48,6 +50,7 @@ export function Playground({ provider, model, keyVar, hasApiKey, tools, prompts 
   const [status, setStatus] = useState<string | null>(null);
   const [promptName, setPromptName] = useState(prompts[0]?.name ?? "");
   const [promptArgs, setPromptArgs] = useState<Record<string, string>>({});
+  const [remaining, setRemaining] = useState<number | null>(null);
 
   const confirmTools = new Set(tools.filter((t) => t.confirm).map((t) => t.name));
   const selectedPrompt = prompts.find((p) => p.name === promptName);
@@ -55,13 +58,17 @@ export function Playground({ provider, model, keyVar, hasApiKey, tools, prompts 
   const locked = !hasApiKey || busy || pending.length > 0;
 
   const errors: Record<string, string> = {
-    missing_api_key: `Falta ${keyVar} en este deploy.`,
+    missing_api_key: isAdmin ? `Falta ${keyVar} en este deploy.` : "La demo no está disponible.",
+    not_configured: "La demo no está disponible en este momento.",
+    limit_unavailable: "No se pudo verificar el límite de preguntas. Intenta más tarde.",
+    limit_ip: "Usaste tus 10 preguntas de hoy. Vuelve mañana.",
+    limit_global: "La demo alcanzó su límite de preguntas de hoy. Vuelve mañana.",
+    bad_origin: "Petición inválida.",
     bad_request: "Petición inválida.",
     bad_args: "Argumentos del prompt inválidos.",
     unknown_prompt: "Prompt desconocido.",
-    gemini_429: "Gemini: se agotó la cuota del tier gratis (espera un rato o cambia de modelo).",
-    gemini_503:
-      "Gemini está con alta demanda (error temporal de Google). Intenta de nuevo en un momento.",
+    gemini_429: "El modelo está saturado (cuota del proveedor). Intenta más tarde.",
+    gemini_503: "El modelo está con alta demanda (error temporal). Intenta de nuevo en un momento.",
     anthropic_429: "Anthropic: límite de uso alcanzado.",
   };
 
@@ -89,16 +96,17 @@ export function Playground({ provider, model, keyVar, hasApiKey, tools, prompts 
     setBusy(true);
     setStatus("Pensando…");
     if (text) setView((v) => [...v, { role: "user", text }]);
-    const data = await post("/admin/playground/chat", { messages, text, decisions });
+    const data = await post("/probar/chat", { messages, text, decisions });
     setBusy(false);
     if (!data) return;
     setMessages(data.messages as unknown[]);
     setView(data.view as ViewItem[]);
     setPending((data.pending as string[]) ?? []);
+    if (typeof data.remaining === "number") setRemaining(data.remaining);
     const stop = String(data.stop);
     setStatus(
       stop === "end_turn"
-        ? `Listo (${String(data.model ?? model)}).`
+        ? "Listo."
         : stop === "awaiting_confirmation"
           ? "El modelo quiere guardar algo: confirma o rechaza."
           : `Turno detenido: ${stop}.`,
@@ -120,7 +128,7 @@ export function Playground({ provider, model, keyVar, hasApiKey, tools, prompts 
     if (!selectedPrompt || locked) return;
     setBusy(true);
     setStatus("Armando el prompt…");
-    const data = await post("/admin/playground/prompt", { name: promptName, args: promptArgs });
+    const data = await post("/probar/prompt", { name: promptName, args: promptArgs });
     setBusy(false);
     if (data && typeof data.text === "string") void turn(data.text);
   }
@@ -182,16 +190,37 @@ export function Playground({ provider, model, keyVar, hasApiKey, tools, prompts 
 
   return (
     <main>
-      <h1>Playground del MCP (admin)</h1>
+      <h1>Prueba el MCP de control-diabetes</h1>
       <p style={{ fontSize: 14 }}>
-        Herramienta de desarrollo (ADR-0022): simula a un cliente MCP usando las tools y prompts de
-        este deploy con <strong>datos sintéticos</strong> (nunca una cuenta real). No se guarda
-        nada. Proveedor: <code>{provider}</code> · modelo: <code>{model}</code>.
+        Pregunta como lo harías en Claude y mira qué herramientas usa el modelo y qué devuelven. Es
+        una demo con <strong>datos ficticios</strong> de una persona inventada con una MiniMed 780G:
+        nunca se conecta a una cuenta real. No analiza tus datos ni recomienda dosis.
+      </p>
+      <p style={{ ...box, fontSize: 13 }}>
+        No escribas datos personales ni de salud. Las preguntas se procesan con un modelo de un
+        proveedor externo ({provider === "gemini" ? "Google Gemini" : "Anthropic"}), que puede
+        usarlas según sus términos. No guardamos la conversación: se borra al cerrar o reiniciar.{" "}
+        {isAdmin ? (
+          <>
+            Admin: sin límite · <code>{provider}</code> · <code>{model}</code>.
+          </>
+        ) : (
+          <>
+            Límite: 10 preguntas al día
+            {remaining !== null ? ` (te quedan ${remaining})` : ""}.
+          </>
+        )}
       </p>
       {!hasApiKey ? (
         <p style={{ ...box, borderColor: "#c80" }}>
-          Falta <code>{keyVar}</code> en las variables de entorno de este deploy. El chat no está
-          disponible; revisa <code>apps/mcp/README.md</code>.
+          {isAdmin ? (
+            <>
+              Falta <code>{keyVar}</code> en las variables de entorno de este deploy. Revisa{" "}
+              <code>apps/mcp/README.md</code>.
+            </>
+          ) : (
+            "La demo no está disponible en este momento."
+          )}
         </p>
       ) : null}
 

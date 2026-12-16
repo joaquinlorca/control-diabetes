@@ -1,6 +1,6 @@
 /**
- * Admin-only access to the playground (ADR-0022): a non-admin never gets in,
- * and every refusal is an indistinguishable 404.
+ * Access to the public demo (ADR-0022): anyone can use it within a daily
+ * limit per IP, admins have no limit, and only our own page may call it.
  */
 
 import type { ToolContext } from "@cd/tools";
@@ -8,6 +8,7 @@ import { describe, expect, it, vi } from "vitest";
 import { isAdmin, parseAdminIds, resolveAdmin, sameOrigin, type SessionReader } from "./admin";
 import { anthropicProvider } from "./anthropic";
 import { defaultDeps, makeChatHandler, makePromptHandler, type HandlerDeps } from "./handlers";
+import { clientIp, ipHash, type Limiter, type TakeResult } from "./limit";
 
 const ADMIN = "00000000-0000-4000-8000-0000000000ad";
 const OTHER = "00000000-0000-4000-8000-0000000000b0";
@@ -53,10 +54,34 @@ describe("same-origin check", () => {
   });
 });
 
+const answers = () =>
+  anthropicProvider(
+    async () =>
+      ({
+        model: "fake",
+        stop_reason: "end_turn",
+        content: [{ type: "text", text: "hola" }],
+      }) as never,
+    "claude-opus-5-5",
+  );
+
+function limiter(results: TakeResult[] = []) {
+  const seen: string[] = [];
+  const l: Limiter = {
+    take: async (hash) => {
+      seen.push(hash);
+      return results.shift() ?? { allowed: true, reason: null, remaining: 9 };
+    },
+  };
+  return { limiter: () => l, seen };
+}
+
 function deps(admin: boolean, over: Partial<HandlerDeps> = {}): HandlerDeps {
   return {
     ...defaultDeps,
     requireAdmin: async () => (admin ? { userId: ADMIN } : null),
+    limiter: limiter().limiter,
+    ipSalt: () => "test-salt",
     toolContext: () => ({}) as ToolContext,
     provider: () =>
       anthropicProvider(async () => {
@@ -66,31 +91,98 @@ function deps(admin: boolean, over: Partial<HandlerDeps> = {}): HandlerDeps {
   };
 }
 
-const post = (body: unknown, origin = "https://app.test") =>
-  new Request("https://app.test/admin/playground/chat", {
+const post = (body: unknown, origin = "https://app.test", ip = "203.0.113.7") =>
+  new Request("https://app.test/probar/chat", {
     method: "POST",
-    headers: { "content-type": "application/json", host: "app.test", origin },
+    headers: { "content-type": "application/json", host: "app.test", origin, "x-real-ip": ip },
     body: JSON.stringify(body),
   });
 
 const chatBody = { messages: [], text: "hola" };
 
-describe("playground handlers", () => {
-  it("a non-admin gets a bare 404 and the model is never called", async () => {
-    const provider = vi.fn();
-    const chat = makeChatHandler(deps(false, { provider }));
-    const res = await chat(post(chatBody));
-    expect(res.status).toBe(404);
-    expect(await res.text()).toBe("Not Found");
-    expect(provider).not.toHaveBeenCalled();
-
-    const prompt = makePromptHandler(deps(false));
-    expect((await prompt(post({ name: "preparar_consulta" }))).status).toBe(404);
+describe("ip hash", () => {
+  it("never stores the IP: salted, daily and hex", () => {
+    const day = new Date("2026-12-16T12:00:00Z");
+    const h = ipHash("203.0.113.7", "s", day);
+    expect(h).toMatch(/^[0-9a-f]{64}$/);
+    expect(h).not.toContain("203");
+    expect(ipHash("203.0.113.7", "s", day)).toBe(h);
+    expect(ipHash("203.0.113.7", "other", day)).not.toBe(h);
+    expect(ipHash("203.0.113.7", "s", new Date("2026-12-17T12:00:00Z"))).not.toBe(h);
   });
 
-  it("an admin from another origin also gets a 404", async () => {
-    const res = await makeChatHandler(deps(true))(post(chatBody, "https://evil.test"));
-    expect(res.status).toBe(404);
+  it("reads the client IP from Vercel's headers", () => {
+    const req = (h: Record<string, string>) => new Request("https://x.test", { headers: h });
+    expect(clientIp(req({ "x-real-ip": "1.1.1.1", "x-forwarded-for": "2.2.2.2" }))).toBe("1.1.1.1");
+    expect(clientIp(req({ "x-forwarded-for": "2.2.2.2, 3.3.3.3" }))).toBe("2.2.2.2");
+    expect(clientIp(req({}))).toBe("unknown");
+  });
+});
+
+describe("demo handlers", () => {
+  it("a visitor gets an answer and the questions left; the limiter sees only a hash", async () => {
+    const l = limiter([{ allowed: true, reason: null, remaining: 4 }]);
+    const res = await makeChatHandler(deps(false, { provider: answers, limiter: l.limiter }))(
+      post(chatBody),
+    );
+    expect(res.status).toBe(200);
+    expect((await res.json()).remaining).toBe(4);
+    expect(l.seen).toHaveLength(1);
+    expect(l.seen[0]).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it("refuses over the limit without calling the model", async () => {
+    const provider = vi.fn(answers);
+    for (const [reason, code] of [
+      ["ip", "limit_ip"],
+      ["global", "limit_global"],
+    ] as const) {
+      const l = limiter([{ allowed: false, reason, remaining: 0 }]);
+      const res = await makeChatHandler(deps(false, { provider, limiter: l.limiter }))(
+        post(chatBody),
+      );
+      expect(res.status).toBe(429);
+      expect(await res.json()).toEqual({ error: code });
+    }
+    // Without a key nothing is counted either.
+    const r = await makeChatHandler(deps(false, { provider: () => null }))(post(chatBody));
+    expect(r.status).toBe(503);
+  });
+
+  it("fails closed when the limit cannot be checked or the salt is missing", async () => {
+    const broken: Limiter = {
+      take: async () => {
+        throw new Error("db down");
+      },
+    };
+    const down = await makeChatHandler(deps(false, { limiter: () => broken }))(post(chatBody));
+    expect(down.status).toBe(503);
+    expect(await down.json()).toEqual({ error: "limit_unavailable" });
+    const noSalt = await makeChatHandler(deps(false, { ipSalt: () => undefined }))(post(chatBody));
+    expect(await noSalt.json()).toEqual({ error: "not_configured" });
+  });
+
+  it("admins have no limit", async () => {
+    const l = limiter([{ allowed: false, reason: "ip", remaining: 0 }]);
+    const res = await makeChatHandler(deps(true, { provider: answers, limiter: l.limiter }))(
+      post(chatBody),
+    );
+    expect(res.status).toBe(200);
+    expect((await res.json()).remaining).toBeNull();
+    expect(l.seen).toHaveLength(0);
+  });
+
+  it("another origin gets a 403 and nothing is counted", async () => {
+    const l = limiter();
+    const res = await makeChatHandler(deps(false, { limiter: l.limiter }))(
+      post(chatBody, "https://evil.test"),
+    );
+    expect(res.status).toBe(403);
+    expect(l.seen).toHaveLength(0);
+    const prompt = await makePromptHandler(deps(false))(
+      post({ name: "preparar_consulta" }, "https://evil.test"),
+    );
+    expect(prompt.status).toBe(403);
   });
 
   it("says when the API key is missing instead of failing", async () => {
@@ -99,15 +191,18 @@ describe("playground handlers", () => {
     expect(await res.json()).toEqual({ error: "missing_api_key" });
   });
 
-  it("rejects malformed bodies", async () => {
-    const res = await makeChatHandler(deps(true))(post({ messages: [] }));
-    expect(res.status).toBe(400);
-    const blank = await makeChatHandler(deps(true))(post({ messages: [], text: "   " }));
-    expect(blank.status).toBe(400);
-    expect(res.status).toBe(400);
+  it("rejects malformed and oversized bodies before counting", async () => {
+    const l = limiter();
+    const d = deps(false, { limiter: l.limiter });
+    expect((await makeChatHandler(d)(post({ messages: [] }))).status).toBe(400);
+    expect((await makeChatHandler(d)(post({ messages: [], text: "   " }))).status).toBe(400);
+    expect((await makeChatHandler(d)(post({ text: "x".repeat(2_001) }))).status).toBe(400);
+    const long = { text: "hola", messages: Array.from({ length: 81 }, () => ({ role: "user" })) };
+    expect((await makeChatHandler(d)(post(long))).status).toBe(400);
+    expect(l.seen).toHaveLength(0);
   });
 
-  it("runs a turn for the admin", async () => {
+  it("runs a turn and returns the neutral view", async () => {
     const toolContext = vi.fn(() => ({}) as ToolContext);
     const chat = makeChatHandler(
       deps(true, {
