@@ -54,18 +54,9 @@ cd spikes/carelink && caffeinate -i uv run watch.py --interval 30
 # luego: uv run python summarize_log.py
 ```
 
-## Paso 5 — ¿Vercel puede llegar a CareLink? (sin credenciales)
+## Paso 5 — ¿Vercel puede llegar a CareLink?
 
-```bash
-cd spikes/vercel-ip
-npx vercel@latest login          # una vez
-npx vercel@latest deploy --prod --yes --name spike-carelink-ip
-# abre <url>/api  → esperado: 200 en config pública y 401 (no 403/HTML) en endpoints protegidos
-npx vercel@latest remove spike-carelink-ip --yes   # al terminar
-```
-
-Línea base desde tu Mac (2026-12-10): discover 200 · sso config 200 · openid 200 ·
-`/users/me` 401 JSON · `/display/message` 401 JSON.
+✅ Verificado en la Etapa 1 desde Vercel `gru1` (ver `docs/spikes/0000-carelink.md`). El spike `vercel-ip` se eliminó.
 
 ## Paso 6 — Duet con conector custom (sin código)
 

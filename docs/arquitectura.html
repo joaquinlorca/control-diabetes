@@ -46,10 +46,10 @@
 
   <div class="box mcp">
     <h3>Vercel · proyecto <code>mcp</code> (apps/mcp, Next.js mínimo)</h3>
-    <p>El producto principal. <b>No tiene la KEK ni la service role.</b></p>
+    <p>El producto principal. <b>No tiene la KEK ni la conexión del worker.</b></p>
     <div class="inner">
       <div><b>/api/mcp</b>Tools: estado, resúmenes, series, eventos, SmartGuard, comidas, AGP, patrones, highlights · anotaciones (escritura)</div>
-      <div><b>Mini web de auth</b>/login (magic link) · /oauth/consent · /conexiones · .well-known</div>
+      <div><b>Landing</b> / · /terminos · /probar (demo con datos sintéticos, ADR-0022) · <b>auth</b> /login (magic link) · /oauth/consent · /conexiones · .well-known</div>
       <div><b>packages/analytics</b>Única implementación de métricas, determinista y con tests</div>
       <div><b>packages/schemas</b>Contratos zod de entradas y salidas de las tools</div>
     </div>
@@ -69,12 +69,12 @@
 
   <div class="split">
     <div class="arrow"><div class="line"></div>pg_cron llama a /sync (firmado con HMAC)</div>
-    <div class="arrow up"><div class="line"></div>el worker escribe filas con la service role</div>
+    <div class="arrow up"><div class="line"></div>el worker escribe filas con su rol carelink_worker (ADR-0016)</div>
   </div>
 
   <div class="box mcp secret">
     <h3>Vercel · proyecto <code>worker</code> (apps/worker, Python)</h3>
-    <p>Cliente CareLink vendorizado (ondrej1024) · normaliza a filas · cifrado envelope de los tokens. <b>El único lugar con la KEK y la service role.</b> Sin datos expuestos.</p>
+    <p>Cliente CareLink vendorizado (ondrej1024) · normaliza a filas · cifrado envelope de los tokens. <b>El único lugar con la KEK y la conexión del rol carelink_worker.</b> Sin datos expuestos.</p>
     <span class="tag">sync adaptativo 5 / 30 min</span><span class="tag">logs sin PII</span><span class="tag">lock por cuenta</span>
   </div>
 
