@@ -66,7 +66,6 @@ export function HeroChat() {
   const [index, setIndex] = useState(0);
   const [draft, setDraft] = useState("");
   const [phase, setPhase] = useState<Phase>("typing");
-  const [words, setWords] = useState(0);
   const [visible, setVisible] = useState(true);
   const alive = useRef(true);
 
@@ -74,10 +73,9 @@ export function HeroChat() {
     alive.current = true;
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (reduce) {
-      const s = scriptAt(0);
+      setIndex(0);
       setDraft("");
       setPhase("done");
-      setWords(s.answer.split(" ").length);
       return;
     }
     async function run() {
@@ -87,7 +85,6 @@ export function HeroChat() {
         setIndex(i % SCRIPTS.length);
         setVisible(true);
         setPhase("typing");
-        setWords(0);
         setDraft("");
         await wait(700);
         for (let c = 1; c <= s.question.length && alive.current; c++) {
@@ -102,14 +99,13 @@ export function HeroChat() {
         setPhase("thinking");
         await wait(1600);
         if (!alive.current) return;
+        // The answer arrives whole, like a normal chat message; the metric
+        // cards follow a moment later.
         setPhase("answering");
-        const total = s.answer.split(" ").length;
-        for (let w = 1; w <= total && alive.current; w++) {
-          setWords(w);
-          await wait(40 + Math.random() * 50);
-        }
+        await wait(700);
+        if (!alive.current) return;
         setPhase("done");
-        await wait(4200);
+        await wait(5200);
         setVisible(false);
         await wait(500);
         i++;
@@ -122,7 +118,6 @@ export function HeroChat() {
   }, []);
 
   const s = scriptAt(index);
-  const shownAnswer = s.answer.split(" ").slice(0, words).join(" ");
   const asked = phase !== "typing";
   const answering = phase === "answering" || phase === "done";
 
@@ -174,10 +169,7 @@ export function HeroChat() {
               <Avatar />
               <div className="min-w-0 flex-1 space-y-3">
                 <div className="rounded-2xl rounded-tl-md border border-line bg-raised px-4 py-3 text-sm leading-relaxed text-fg/90">
-                  {shownAnswer}
-                  {phase === "answering" ? (
-                    <span className="ml-0.5 inline-block h-4 w-[2px] translate-y-0.5 animate-blink bg-accent" />
-                  ) : null}
+                  {s.answer}
                 </div>
                 <div
                   className={`grid grid-cols-3 gap-2 transition-all duration-700 ${phase === "done" ? "translate-y-0 opacity-100" : "translate-y-2 opacity-0"}`}
