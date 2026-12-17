@@ -2,8 +2,9 @@ import Link from "next/link";
 import { useId } from "react";
 
 /**
- * Brand mark: a generic insulin pump (violet body, screen with a glucose
- * trace, one button) with a blood drop over its lower-right corner.
+ * Brand mark: a generic insulin pump (violet body, tubing out of the top,
+ * screen with a glucose trace, one button) with a blood drop over its
+ * lower-right corner.
  */
 export function LogoMark({ className = "h-7 w-7" }: { className?: string }) {
   // Several marks render on the same page: keep gradient ids unique.
@@ -22,6 +23,13 @@ export function LogoMark({ className = "h-7 w-7" }: { className?: string }) {
           <stop offset="1" stopColor="#e11d48" />
         </linearGradient>
       </defs>
+      <path
+        d="M17 3.5V3a2 2 0 0 1 2-2h4.5a3 3 0 0 1 3 3v6"
+        fill="none"
+        stroke={`url(#${body})`}
+        strokeWidth="1.8"
+        strokeLinecap="round"
+      />
       <rect x="3" y="3.5" width="19.5" height="25" rx="5" fill={`url(#${body})`} />
       <rect x="6.3" y="7" width="13" height="8.5" rx="1.8" fill="#0e0c15" />
       <path
