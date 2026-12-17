@@ -165,3 +165,39 @@ export function daysInclusive(startDate: string, endDate: string): number {
     ) + 1
   );
 }
+
+/** Local minute of the day (0-1439) of an instant. */
+export function localMinuteOfDay(ms: number, tz: string): number {
+  const p = localParts(ms, tz);
+  return p.hour * 60 + p.minute;
+}
+
+/** Local weekday of an instant: 0 = Sunday ... 6 = Saturday. */
+export function localWeekday(ms: number, tz: string): number {
+  const { year, month, day } = localParts(ms, tz);
+  return new Date(Date.UTC(year, month - 1, day)).getUTCDay();
+}
+
+const DATETIME_RE =
+  /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(Z|[+-]\d{2}:\d{2})?$/;
+
+/**
+ * Parses "YYYY-MM-DDTHH:MM[:SS]" with an optional offset. Without an offset
+ * the wall time is read in `tz`. Throws "invalid_datetime" otherwise.
+ */
+export function parseLocalDateTime(value: string, tz: string): number {
+  const m = DATETIME_RE.exec(value.trim());
+  if (!m) throw new Error("invalid_datetime");
+  const [, y, mo, d, h, mi, s, off] = m;
+  parseDate(`${y}-${mo}-${d}`);
+  const hour = Number(h);
+  const minute = Number(mi);
+  const second = Number(s ?? 0);
+  if (hour > 23 || minute > 59 || second > 59) throw new Error("invalid_datetime");
+  if (off) {
+    const t = Date.parse(`${y}-${mo}-${d}T${h}:${mi}:${String(second).padStart(2, "0")}${off}`);
+    if (Number.isNaN(t)) throw new Error("invalid_datetime");
+    return t;
+  }
+  return zonedTimeToUtc(Number(y), Number(mo), Number(d), hour, minute, tz) + second * 1000;
+}

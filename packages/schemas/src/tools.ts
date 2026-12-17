@@ -315,3 +315,431 @@ export const ComparePeriodsInput = z
     b: PeriodInput.describe("Periodo a comparar con el base (por ejemplo, esta semana)."),
   })
   .strict();
+
+// ---------------------------------------------------------------------------
+// Stage 3 — annotations (ADR-0013), meals (ADR-0020) and analysis (ADR-0021)
+// ---------------------------------------------------------------------------
+
+const DateTimeInput = z
+  .string()
+  .min(16)
+  .max(40)
+  .describe(
+    "Fecha y hora: YYYY-MM-DDTHH:MM en la hora local del usuario, o ISO 8601 con offset. Si falta, es ahora.",
+  );
+
+export const AnnotationRef = z
+  .string()
+  .regex(/^[mt]-[0-9a-f]{8}$/)
+  .describe(
+    "Referencia corta de una anotación propia (m-... comida, t-... etiqueta de contexto), tal como la devuelven las tools.",
+  );
+
+export const CONTEXT_TAG_KINDS = [
+  "exercise",
+  "illness",
+  "stress",
+  "alcohol",
+  "sleep",
+  "travel",
+  "other",
+] as const;
+
+export const AnnotateMealInput = z
+  .object({
+    description: z
+      .string()
+      .trim()
+      .min(1)
+      .max(500)
+      .describe(
+        'Qué comió, en palabras de la persona (por ejemplo, "5 pedazos de pizza"). Sin nombres de otras personas.',
+      ),
+    at: DateTimeInput.optional().describe(
+      "Hora en que comió (local YYYY-MM-DDTHH:MM o ISO con offset). Si falta, es ahora.",
+    ),
+    carbs_estimate_g: z
+      .number()
+      .int()
+      .min(0)
+      .max(500)
+      .optional()
+      .describe(
+        "Estimación de carbohidratos en gramos (tuya a partir de la foto o descripción, o de la persona).",
+      ),
+    high_fat_protein: z
+      .boolean()
+      .optional()
+      .describe(
+        "true si la comida es alta en grasa y/o proteína (pizza, frituras, asado, hamburguesa...). Si no lo sabes, omítelo.",
+      ),
+    source: z
+      .enum(["user", "claude_vision"])
+      .optional()
+      .describe(
+        "claude_vision si la estimación sale de una foto; user en otro caso (por defecto).",
+      ),
+  })
+  .strict();
+
+export const AddContextTagInput = z
+  .object({
+    kind: z
+      .enum(CONTEXT_TAG_KINDS)
+      .describe(
+        "exercise (ejercicio), illness (enfermedad), stress (estrés), alcohol, sleep (sueño), travel (viaje) u other.",
+      ),
+    start: DateTimeInput.optional().describe(
+      "Inicio (local o ISO con offset). Si falta, es ahora.",
+    ),
+    end: DateTimeInput.optional().describe("Fin, si se conoce."),
+    note: z
+      .string()
+      .trim()
+      .max(500)
+      .optional()
+      .describe("Nota breve opcional, sin nombres de terceros."),
+  })
+  .strict();
+
+export const DeleteAnnotationInput = z.object({ annotation_ref: AnnotationRef }).strict();
+
+export const ListAnnotationsInput = PeriodInput.extend({
+  type: z.enum(["meal", "context_tag", "both"]).optional().describe("Por defecto, both."),
+}).strict();
+
+export const MealResponseInput = z
+  .object({
+    annotation_ref: AnnotationRef.optional().describe("Comida anotada a analizar."),
+    at: DateTimeInput.optional().describe(
+      "Si no hay referencia: hora aproximada de la comida; se usa el marcador de comida de la bomba más cercano (±60 min).",
+    ),
+    window_hours: z
+      .union([z.literal(3), z.literal(6)])
+      .optional()
+      .describe("Ventana posprandial. Por defecto, 6 h si la comida es grasa y 3 h si no."),
+  })
+  .strict();
+
+export const FindSimilarMealsInput = z
+  .object({
+    query: z
+      .string()
+      .trim()
+      .min(2)
+      .max(100)
+      .describe('Comida a buscar entre las anotaciones, por ejemplo "pizza" o "sushi".'),
+    planned_carbs_g: z
+      .number()
+      .int()
+      .min(0)
+      .max(500)
+      .optional()
+      .describe("Tu estimación de gramos de carbohidratos para la comida de hoy, si la tienes."),
+    high_fat_protein: z
+      .boolean()
+      .optional()
+      .describe(
+        "Si la comida de hoy es alta en grasa/proteína. Si falta, se infiere de la búsqueda.",
+      ),
+    limit: z
+      .number()
+      .int()
+      .min(1)
+      .max(10)
+      .optional()
+      .describe("Máximo de veces a devolver (por defecto 5)."),
+  })
+  .strict();
+
+export const AgpInput = PeriodInput.extend({
+  bin_minutes: z
+    .union([z.literal(15), z.literal(30), z.literal(60)])
+    .optional()
+    .describe("Tamaño del intervalo horario: 15, 30 (por defecto) o 60 min."),
+}).strict();
+
+export const WeeklyReportInput = z
+  .object({
+    end_date: LocalDate.optional().describe(
+      "Último día (incluido) de la semana de 7 días. Por defecto, hoy.",
+    ),
+  })
+  .strict();
+
+const PumpLink = z.object({
+  marker_at: LocalDateTime.nullable().describe(
+    "Marcador de comida de la bomba asociado (±60 min).",
+  ),
+  carbs_entered_g: z.number().int().nullable().describe("Gramos ingresados en la bomba."),
+  bolus_at: LocalDateTime.nullable(),
+  bolus_delivered_units: z
+    .number()
+    .nullable()
+    .describe("Bolo manual entregado (dato histórico de la bomba; no es una sugerencia)."),
+  bolus_minutes_from_meal: z
+    .number()
+    .int()
+    .nullable()
+    .describe("Minutos entre la comida anotada y el bolo (negativo = bolo antes de comer)."),
+});
+
+const FatClassification = z
+  .enum(["annotation", "keywords", "default", "no_annotation"])
+  .describe(
+    "Cómo se decidió si es grasa: annotation (lo dijo la anotación), keywords (por la descripción), default (no grasa) o no_annotation (solo marcador de la bomba).",
+  );
+
+export const MealInfo = z.object({
+  annotation_ref: AnnotationRef.nullable(),
+  eaten_at: LocalDateTime,
+  description: z.string().nullable(),
+  carbs_estimate_g: z.number().int().nullable(),
+  high_fat_protein: z.boolean(),
+  fat_classification: FatClassification,
+  pump: PumpLink,
+});
+
+export const MEAL_OUTCOMES = [
+  "in_target",
+  "early_high",
+  "late_high",
+  "high_throughout",
+  "hypo",
+  "insufficient_data",
+] as const;
+
+export const MealResponse = z.object({
+  window_hours: z.number(),
+  window_complete: z.boolean(),
+  coverage_pct: z.number(),
+  baseline_mg_dl: z.number().int().nullable(),
+  peak_mg_dl: z.number().int().nullable(),
+  peak_at: LocalDateTime.nullable(),
+  peak_minutes_after: z.number().int().nullable(),
+  rise_mg_dl: z.number().int().nullable(),
+  min_mg_dl: z.number().int().nullable(),
+  end_mg_dl: z.number().int().nullable(),
+  went_above_range: z.boolean(),
+  back_in_range_minutes_after: z
+    .number()
+    .int()
+    .nullable()
+    .describe(
+      "Minutos desde la comida hasta volver al rango (15 min seguidos) tras el pico; null si no volvió en la ventana.",
+    ),
+  minutes_above_range: z.number().int(),
+  late_minutes_above_range: z.number().int().describe("Minutos sobre el rango desde las 3 h."),
+  late_max_mg_dl: z.number().int().nullable(),
+  hypo_events: z.number().int(),
+  hypo_nadir_mg_dl: z.number().int().nullable(),
+  auto_corrections: z.object({
+    count: z.number().int(),
+    units: z.number(),
+    late_count: z.number().int().describe("Autocorrecciones desde las 3 h."),
+  }),
+  extra_manual_boluses: z.number().int(),
+  outcome: z
+    .enum(MEAL_OUTCOMES)
+    .describe(
+      "in_target (en rango), early_high (pico temprano y vuelve), late_high (hiper tardía desde las 3 h), high_throughout (alta la mayor parte), hypo (hubo hipoglucemia), insufficient_data.",
+    ),
+  curve: z.array(z.object({ minutes_after: z.number().int(), mg_dl: z.number().int().nullable() })),
+});
+
+export const AnnotationOutput = z.object({
+  timezone: z.string(),
+  annotation_ref: AnnotationRef,
+  meal: MealInfo.optional(),
+  context_tag: z
+    .object({
+      kind: z.enum(CONTEXT_TAG_KINDS),
+      start: LocalDateTime,
+      end: LocalDateTime.nullable(),
+      note: z.string().nullable(),
+    })
+    .optional(),
+  window_hours: z.number().optional(),
+  ...Closing,
+});
+
+export const DeleteAnnotationOutput = z.object({
+  annotation_ref: AnnotationRef,
+  deleted: z.boolean(),
+  ...Closing,
+});
+
+export const ListAnnotationsOutput = z.object({
+  timezone: z.string(),
+  period: Period,
+  meals: z.array(
+    z.object({
+      annotation_ref: AnnotationRef,
+      at: LocalDateTime,
+      description: z.string(),
+      carbs_estimate_g: z.number().int().nullable(),
+      high_fat_protein: z.boolean().nullable(),
+      source: z.enum(["user", "claude_vision"]),
+    }),
+  ),
+  context_tags: z.array(
+    z.object({
+      annotation_ref: AnnotationRef,
+      kind: z.enum(CONTEXT_TAG_KINDS),
+      start: LocalDateTime,
+      end: LocalDateTime.nullable(),
+      note: z.string().nullable(),
+    }),
+  ),
+  ...Closing,
+});
+
+export const MealResponseOutput = z.object({
+  timezone: z.string(),
+  target_range: TargetRange,
+  meal: MealInfo,
+  response: MealResponse,
+  ...Closing,
+});
+
+export const ADJUSTMENT_KINDS = [
+  "no_history",
+  "insufficient_data",
+  "keep",
+  "increase",
+  "do_not_increase",
+  "review_estimate",
+] as const;
+
+export const CarbAdjustment = z.object({
+  kind: z
+    .enum(ADJUSTMENT_KINDS)
+    .describe(
+      "keep (mismos gramos), increase (subir gramos dentro del rango publicado), do_not_increase (hubo hipo: no subir), review_estimate (revisar el conteo), no_history o insufficient_data.",
+    ),
+  n: z.number().int().describe("Veces similares con datos suficientes que se consideraron."),
+  single_observation: z.boolean().describe("true si n = 1: dilo explícitamente."),
+  outcomes: z.record(z.enum(MEAL_OUTCOMES), z.number().int()),
+  base_carbs_g: z.number().int().nullable(),
+  base_source: z.enum(["last_entered", "planned"]).nullable(),
+  extra_pct: z.object({ min: z.number(), max: z.number() }).nullable(),
+  suggested_carbs_g: z
+    .object({ min: z.number().int(), max: z.number().int() })
+    .nullable()
+    .describe(
+      "Gramos de carbohidratos sugeridos para ingresar en la bomba. Nunca unidades de insulina.",
+    ),
+  reasons: z.array(z.object({ code: z.string(), text: z.string() })),
+  sources: z.array(z.string()).describe("Fuentes publicadas en que se basa la regla; cítalas."),
+});
+
+export const FindSimilarMealsOutput = z.object({
+  timezone: z.string(),
+  target_range: TargetRange,
+  query: z.string(),
+  today: z.object({
+    high_fat_protein: z.boolean(),
+    window_hours: z.number(),
+    planned_carbs_g: z.number().int().nullable(),
+  }),
+  matches: z.array(z.object({ meal: MealInfo, response: MealResponse })),
+  carb_adjustment: CarbAdjustment,
+  closing_disclaimer: z
+    .string()
+    .nullable()
+    .describe(
+      "Solo si hay un ajuste respecto a lo habitual o a la vez anterior: termina tu respuesta con este texto, al final y una sola vez. Si es null, no agregues descargo.",
+    ),
+  ...Closing,
+});
+
+const AgpBin = z.object({
+  time: z.string().describe("Inicio del intervalo, hora local HH:MM."),
+  n: z.number().int(),
+  p5: z.number().int().nullable(),
+  p25: z.number().int().nullable(),
+  p50: z.number().int().nullable(),
+  p75: z.number().int().nullable(),
+  p95: z.number().int().nullable(),
+});
+
+export const AgpOutput = z.object({
+  timezone: z.string(),
+  period: Period,
+  target_range: TargetRange,
+  bin_minutes: z.number().int(),
+  days_with_data: z.number().int(),
+  bins: z.array(AgpBin),
+  metrics: GlucoseMetrics,
+  coverage: Coverage,
+  ...Closing,
+});
+
+const DayRow = z.object({
+  date: LocalDate,
+  weekday: z.string(),
+  tir_pct: z.number().nullable(),
+  mean_mg_dl: z.number().int().nullable(),
+  coverage_pct: z.number(),
+  hypo_events: z.number().int(),
+  hyper_events: z.number().int(),
+});
+
+export const WeeklyReportOutput = z.object({
+  timezone: z.string(),
+  target_range: TargetRange,
+  week: PeriodMetrics,
+  previous_week: PeriodMetrics,
+  changes: ComparePeriodsOutput.shape.changes,
+  days: z.array(DayRow),
+  events: z.object({ hypo: EventSummary, hyper: EventSummary }),
+  smartguard: SmartGuardStats,
+  insulin: InsulinBreakdown,
+  carbs: z.object({ entries: z.number().int(), total_g: z.number().int(), g_per_day: z.number() }),
+  annotations: z.object({ meals: z.number().int(), context_tags: z.number().int() }),
+  unannounced_rises: z.number().int(),
+  highlights: z.array(z.string()),
+  ...Closing,
+});
+
+export const PatternOut = z.object({
+  key: z.string(),
+  status: z
+    .enum(["pattern", "no_pattern", "insufficient_data"])
+    .describe("pattern solo con n >= min_n; insufficient_data si faltan observaciones."),
+  n: z.number().int(),
+  min_n: z.number().int(),
+  details: z.record(z.string(), z.union([z.number(), z.string(), z.null()])),
+  summary: z.string(),
+});
+
+export const FindPatternsOutput = z.object({
+  timezone: z.string(),
+  period: Period,
+  target_range: TargetRange,
+  patterns: z.array(PatternOut),
+  ...Closing,
+});
+
+export const UnannouncedRisesOutput = z.object({
+  timezone: z.string(),
+  period: Period,
+  target_range: TargetRange,
+  total_rises: z.number().int(),
+  rises: z.array(
+    z.object({
+      start: LocalDateTime,
+      nadir_mg_dl: z.number().int(),
+      peak_at: LocalDateTime,
+      peak_mg_dl: z.number().int(),
+      rise_mg_dl: z.number().int(),
+      minutes_to_peak: z.number().int(),
+      after_low: z
+        .boolean()
+        .describe("Empezó bajo el rango: posible tratamiento de hipo o rebote."),
+      auto_corrections: z.number().int(),
+    }),
+  ),
+  truncated: z.boolean(),
+  ...Closing,
+});

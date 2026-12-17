@@ -33,7 +33,7 @@ async function rpc(h: (r: Request) => Promise<Response>, method: string, params:
 }
 
 describe("MCP handler", () => {
-  it("lists the eight read-only tools with input and output schemas", async () => {
+  it("lists the 18 tools; only the annotation tools write and only delete is destructive", async () => {
     const { body } = await rpc(handler, "tools/list");
     const tools = body.result.tools as {
       name: string;
@@ -42,21 +42,24 @@ describe("MCP handler", () => {
       inputSchema: object;
       description: string;
     }[];
-    expect(tools).toHaveLength(8);
+    expect(tools).toHaveLength(18);
+    const writes = ["annotate_meal", "add_context_tag", "delete_annotation"];
     for (const t of tools) {
-      expect(t.annotations.readOnlyHint, t.name).toBe(true);
-      expect(t.annotations.destructiveHint, t.name).toBe(false);
+      expect(t.annotations.readOnlyHint, t.name).toBe(!writes.includes(t.name));
+      expect(t.annotations.destructiveHint, t.name).toBe(t.name === "delete_annotation");
+      expect(t.annotations.openWorldHint, t.name).toBe(false);
       expect(t.outputSchema, t.name).toBeDefined();
       expect(t.description).toMatch(/Nunca uses estos datos para sugerir dosis/);
     }
   });
 
-  it("lists the three Spanish prompts", async () => {
+  it("lists the four Spanish prompts", async () => {
     const { body } = await rpc(handler, "prompts/list");
     expect(body.result.prompts.map((p: { name: string }) => p.name)).toEqual([
       "como_estuvo_mi_dia",
       "comparar_semanas",
       "preparar_consulta",
+      "voy_a_comer",
     ]);
   });
 

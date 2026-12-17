@@ -4,7 +4,7 @@
  * timestamps; no I/O. Bump ANALYTICS_VERSION when a definition changes.
  */
 
-export const ANALYTICS_VERSION = "2026-12-a";
+export const ANALYTICS_VERSION = "2026-12-b";
 
 export * from "./time";
 export * from "./glucose";
@@ -12,3 +12,9 @@ export * from "./events";
 export * from "./series";
 export * from "./compare";
 export * from "./pump";
+export * from "./daily";
+export * from "./meals";
+export * from "./carbs";
+export * from "./agp";
+export * from "./unannounced";
+export * from "./patterns";

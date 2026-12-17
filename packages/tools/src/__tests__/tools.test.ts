@@ -290,7 +290,7 @@ describe("get_current_status and on-demand sync (ADR-0004/0019)", () => {
   });
 });
 
-it("registers the eight v1 tools of ADR-0007", () => {
+it("registers the v1 tools (ADR-0007) and the stage 3 tools", () => {
   expect(TOOLS.map((t) => t.name)).toEqual([
     "get_current_status",
     "get_glucose_summary",
@@ -300,5 +300,15 @@ it("registers the eight v1 tools of ADR-0007", () => {
     "compare_periods",
     "get_smartguard_stats",
     "get_insulin_breakdown",
+    "get_agp",
+    "get_weekly_report",
+    "find_patterns",
+    "find_unannounced_rises",
+    "get_meal_response",
+    "find_similar_meals",
+    "annotate_meal",
+    "add_context_tag",
+    "list_annotations",
+    "delete_annotation",
   ]);
 });

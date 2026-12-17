@@ -242,10 +242,12 @@ Tamaños: S ≈ 1 sesión · M ≈ 2-3 sesiones · L ≈ 4+ sesiones.
   - **Prompt de pre-consulta:** Claude arma el informe y la lista de preguntas para el médico, incluso como PDF o artifact desde el propio cliente.
 - **Aceptación:**
   - Anotar desde una foto y luego consultar la respuesta funciona de punta a punta.
+  - **Caso pizza:** `annotate_meal("comí 5 pedazos de pizza")` guarda la anotación y la asocia al marcador MEAL y al bolo más cercanos (gramos ingresados, bolo entregado y momento del bolo). Otro día, `find_similar_meals("pizza")` y `get_meal_response` devuelven por cada vez: gramos y bolo, momento del bolo, curva de la ventana larga (6 h), pico y hora del pico, tiempo en volver al rango, autocorrecciones e hipos. Con eso Claude sugiere gramos (`carb_adjustment`, ADR-0020), dice n, cita la fuente y cierra con el descargo.
   - El AGP coincide con CareLink (±5 mg/dL en los percentiles).
   - Los patrones exigen mínimos estadísticos (n ≥ 5) y usan lenguaje prudente.
 - **Riesgos:**
-  - Claude podría presentar la estimación de carbohidratos como sugerencia de bolo. Mitigación: las salidas lo aclaran y hay tests de prompts.
+  - Claude podría convertir la sugerencia de gramos en unidades de insulina. Mitigación: las salidas solo hablan de gramos, TOOL_SAFETY y las instrucciones lo prohíben y hay tests (`safety.test.ts`).
+  - La regla de ajuste de gramos podría sobrecorregir. Mitigación: rango prudente dentro de lo publicado, solo el límite inferior con n = 1, nunca subir tras una hipo y tope respecto a la estimación del día (ADR-0020).
 
 ### Etapa 4 — Proactividad con Claude Duet (M)
 

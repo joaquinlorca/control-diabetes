@@ -244,6 +244,7 @@ export type Database = {
           carbs_estimate_g: number | null
           created_at: string
           description: string
+          high_fat_protein: boolean | null
           id: string
           source: string
           ts: string
@@ -253,6 +254,7 @@ export type Database = {
           carbs_estimate_g?: number | null
           created_at?: string
           description: string
+          high_fat_protein?: boolean | null
           id?: string
           source: string
           ts: string
@@ -262,6 +264,7 @@ export type Database = {
           carbs_estimate_g?: number | null
           created_at?: string
           description?: string
+          high_fat_protein?: boolean | null
           id?: string
           source?: string
           ts?: string

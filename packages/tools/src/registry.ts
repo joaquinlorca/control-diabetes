@@ -10,7 +10,6 @@ import {
   SMARTGUARD_STATES,
   comparePeriods,
   dayWindow,
-  findEvents,
   formatLocal,
   insulinBreakdown,
   localDate,
@@ -20,8 +19,6 @@ import {
   smartGuardStats,
   summarizeEvents,
   windowMetrics,
-  type GlucoseEvent,
-  type Reading,
 } from "@cd/analytics";
 import {
   ComparePeriodsInput,
@@ -39,34 +36,24 @@ import {
   SeriesInput,
   SmartGuardStatsOutput,
 } from "@cd/schemas";
-import { z } from "zod";
-import type { DataSource, Profile, SyncInfo } from "./data";
+import {
+  READ_ONLY_ANNOTATIONS,
+  bothEvents,
+  byStart,
+  common,
+  defineTool,
+  historyNotes,
+  rangeOf,
+  type ToolAnnotations,
+  type ToolContext,
+  type ToolDefinition,
+} from "./kit";
 import { baseNotes, calculatedMetrics, coverageOut, eventOut, freshnessOut } from "./format";
-import { ToolInputError, clipToHistory, periodOut, resolvePeriod, type Window } from "./period";
-import { DISCLAIMER, NOTES, TOOL_SAFETY } from "./text";
-
-export interface ToolContext {
-  data: DataSource;
-  now(): number;
-  sleep(ms: number): Promise<void>;
-}
-
-export interface ToolDefinition<I extends z.ZodType = z.ZodType, O extends z.ZodType = z.ZodType> {
-  name: string;
-  title: string;
-  description: string;
-  inputSchema: I;
-  outputSchema: O;
-  /** The tool records MCP activity itself (it may also request a sync). */
-  touchesItself?: boolean;
-  run(input: z.output<I>, ctx: ToolContext): Promise<z.input<O>>;
-}
-
-function defineTool<I extends z.ZodType, O extends z.ZodType>(
-  def: ToolDefinition<I, O>,
-): ToolDefinition<I, O> {
-  return { ...def, description: `${def.description}\n\n${TOOL_SAFETY}` };
-}
+import { addContextTag, annotateMeal, deleteAnnotation, listAnnotations } from "./annotation-tools";
+import { findPatternsTool, findUnannouncedRises, getAgp, getWeeklyReport } from "./analysis-tools";
+import { findSimilarMealsTool, getMealResponse } from "./meal-tools";
+import { ToolInputError, periodOut, resolvePeriod } from "./period";
+import { DISCLAIMER, NOTES } from "./text";
 
 const MAX_EVENTS_LISTED = 100;
 /** "Old data" threshold that triggers an on-demand sync (ADR-0004). */
@@ -75,39 +62,6 @@ const SYNC_WAIT_STEP_MS = 1500;
 const SYNC_WAIT_STEPS = 8;
 /** CareLink's own 24 h metrics are used only if captured this recently. */
 const CARELINK_METRICS_MAX_AGE_MS = 60 * MINUTE_MS;
-
-async function common(ctx: ToolContext): Promise<{
-  profile: Profile;
-  sync: SyncInfo;
-  latest: Reading | null;
-  now: number;
-  clip: (w: Window) => Window;
-}> {
-  const [profile, sync, latest, first] = await Promise.all([
-    ctx.data.profile(),
-    ctx.data.syncInfo(),
-    ctx.data.latestReading(),
-    ctx.data.firstReadingAt(),
-  ]);
-  return { profile, sync, latest, now: ctx.now(), clip: (w) => clipToHistory(w, first) };
-}
-
-function historyNotes(tz: string, ...windows: Window[]): string[] {
-  const w = windows.find((x) => x.requestedStart !== undefined);
-  return w ? [NOTES.historyStart(formatLocal(w.start, tz).slice(0, 16).replace("T", " "))] : [];
-}
-
-function rangeOf(p: Profile) {
-  return { low: p.targetLow, high: p.targetHigh };
-}
-
-function bothEvents(readings: readonly Reading[], w: Window, low: number, hyper: number) {
-  const hypo = findEvents(readings, w.start, w.end, { type: "hypo", threshold: low });
-  const hyperEvs = findEvents(readings, w.start, w.end, { type: "hyper", threshold: hyper });
-  return { hypo, hyper: hyperEvs };
-}
-
-const byStart = (a: GlucoseEvent, b: GlucoseEvent) => a.start - b.start;
 
 // ---------------------------------------------------------------------------
 
@@ -502,15 +456,25 @@ export const TOOLS: readonly ToolDefinition[] = [
   comparePeriodsTool,
   getSmartGuardStats,
   getInsulinBreakdown,
+  getAgp,
+  getWeeklyReport,
+  findPatternsTool,
+  findUnannouncedRises,
+  getMealResponse,
+  findSimilarMealsTool,
+  annotateMeal,
+  addContextTag,
+  listAnnotations,
+  deleteAnnotation,
 ] as unknown as readonly ToolDefinition[];
 
-/** MCP tool annotations: every tool is read-only (CLAUDE.md principle 9). */
-export const READ_ONLY_ANNOTATIONS = {
-  readOnlyHint: true,
-  destructiveHint: false,
-  idempotentHint: true,
-  openWorldHint: false,
-} as const;
+export { READ_ONLY_ANNOTATIONS };
+export type { ToolContext, ToolDefinition };
+
+/** MCP annotations of a tool (read-only unless the tool says otherwise). */
+export function annotationsOf(tool: ToolDefinition): ToolAnnotations {
+  return tool.annotations ?? READ_ONLY_ANNOTATIONS;
+}
 
 /**
  * Runs a tool: validates the input, records MCP activity, runs it and

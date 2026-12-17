@@ -1,14 +1,27 @@
 /** In-memory DataSource with synthetic data (never real data, CLAUDE.md). */
 
-import type { DeviceEvent, InsulinEvent, PumpSnapshot, Reading } from "@cd/analytics";
 import type {
-  CarelinkMetrics,
-  DataSource,
-  Meal,
-  Profile,
-  StatusSnapshot,
-  SyncInfo,
-  TouchResult,
+  DeviceEvent,
+  InsulinEvent,
+  MealAnnotation,
+  PumpSnapshot,
+  Reading,
+  StatusSample,
+} from "@cd/analytics";
+import {
+  annotationRef,
+  parseAnnotationRef,
+  type CarelinkMetrics,
+  type ContextTag,
+  type DataSource,
+  type DeleteResult,
+  type NewContextTag,
+  type NewMealAnnotation,
+  type Meal,
+  type Profile,
+  type StatusSnapshot,
+  type SyncInfo,
+  type TouchResult,
 } from "../data";
 import type { ToolContext } from "../registry";
 
@@ -30,6 +43,10 @@ export class FakeData implements DataSource {
   status: StatusSnapshot | null = null;
   carelink: CarelinkMetrics | null = null;
   touches: boolean[] = [];
+  statusList: StatusSample[] = [];
+  annotations: MealAnnotation[] = [];
+  tags: ContextTag[] = [];
+  private seq = 0;
   /** What the worker does after a requested sync (simulated). */
   onSync: (() => void) | null = null;
 
@@ -73,6 +90,42 @@ export class FakeData implements DataSource {
   }
   async latestCarelinkMetrics() {
     return this.carelink;
+  }
+  async statusHistory(s: number, e: number) {
+    return this.statusList.filter((x) => x.capturedAt >= s && x.capturedAt < e);
+  }
+  async mealAnnotations(s: number, e: number) {
+    return within(this.annotations, s, e);
+  }
+  async contextTags(s: number, e: number) {
+    return this.tags.filter((t) => t.startAt < e && (t.endAt ?? t.startAt) >= s);
+  }
+  /** Synthetic UUID-like ids: 8 hex digits are enough for the refs. */
+  private nextId(): string {
+    this.seq++;
+    return `${this.seq.toString(16).padStart(8, "0")}-0000-4000-8000-000000000000`;
+  }
+  async insertMealAnnotation(a: NewMealAnnotation) {
+    const ref = annotationRef("meal", this.nextId());
+    this.annotations.push({ ref, ...a });
+    return ref;
+  }
+  async insertContextTag(t: NewContextTag) {
+    const ref = annotationRef("context_tag", this.nextId());
+    this.tags.push({ ref, ...t });
+    return ref;
+  }
+  async deleteAnnotation(ref: string): Promise<DeleteResult> {
+    const p = parseAnnotationRef(ref);
+    if (!p) return "not_found";
+    if (p.kind === "meal") {
+      const before = this.annotations.length;
+      this.annotations = this.annotations.filter((a) => a.ref !== ref);
+      return before === this.annotations.length ? "not_found" : "deleted";
+    }
+    const before = this.tags.length;
+    this.tags = this.tags.filter((t) => t.ref !== ref);
+    return before === this.tags.length ? "not_found" : "deleted";
   }
 }
 
