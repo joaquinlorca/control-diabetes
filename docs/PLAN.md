@@ -138,7 +138,7 @@ Tamaños: S ≈ 1 sesión · M ≈ 2-3 sesiones · L ≈ 4+ sesiones.
   5. Hacer la llamada desde una función Python en Vercel, para descartar bloqueo por IP.
 - **Prueba en Duet** (sin escribir código): agregar como conector custom en Claude algún MCP remoto público con OAuth. Abrir Duet y comprobar dos cosas: que lo ve y que lo usa en una rutina ("cada mañana, revisa X y cuéntame").
 - **Entregables:**
-  - `spikes/` desechable, fuera del producto.
+  - `spikes/` desechable, fuera del producto. (2026-12-17: se eliminó; `login.py` y las herramientas del spike pasaron a `apps/worker/scripts/`.)
   - `docs/spikes/0000-carelink.md`, con la forma de los datos anonimizada.
   - `docs/spikes/0001-duet.md`.
   - Actualizar los ADR 0001 y 0014.

@@ -11,6 +11,7 @@ The resulting tokens are saved to .secrets/logindata.json (chmod 600).
     uv run login.py            # with PKCE (default)
     uv run login.py --no-pkce  # if Auth0 rejects PKCE
 """
+
 from __future__ import annotations
 
 import argparse
@@ -23,7 +24,6 @@ import webbrowser
 from urllib.parse import parse_qs, urlencode, urlparse
 
 import requests
-
 from common import DISCOVERY_URL, TOKEN_FILE, log_token_event, safe_token_summary, write_private_json
 
 
@@ -66,7 +66,7 @@ def main() -> int:
    marca "Preserve log" y escribe "sso?code" en el filtro.
 2) Inicia sesión con la cuenta a probar y resuelve el captcha
    (si el de imágenes no termina, usa el de audio).
-3) El navegador intentará abrir "{client['redirect_uri']}?code=...".
+3) El navegador intentará abrir "{client["redirect_uri"]}?code=...".
    No pasará nada visible: es normal. En Network aparecerá esa petición
    (en rojo o como "canceled"). Clic derecho → Copy → Copy URL.
    Si no aparece, busca la petición a "/authorize/resume" y copia el
@@ -100,7 +100,7 @@ Si el navegador no se abre, copia esta URL:
         # Error bodies from Auth0 contain no tokens; show only the error code.
         try:
             err = resp.json().get("error")
-        except Exception:
+        except Exception:  # noqa: BLE001 - non-JSON error body
             err = "?"
         print(f"Intercambio de código falló: HTTP {resp.status_code} ({err}).", file=sys.stderr)
         if verifier:
@@ -118,7 +118,10 @@ Si el navegador no se abre, copia esta URL:
     log_token_event("login", token_data, pkce=bool(verifier))
     s = safe_token_summary(token_data)
     print(f"\nOK. Tokens guardados en {TOKEN_FILE} (600).")
-    print(f"access_token TTL: {s['access_token_ttl_s']} s · refresh token: {s['has_refresh_token']} · país: {s['country']}")
+    print(
+        f"access_token TTL: {s['access_token_ttl_s']} s · "
+        f"refresh token: {s['has_refresh_token']} · país: {s['country']}"
+    )
     print("Ahora puedes avisarle a Claude para que corra probe.py.")
     return 0
 

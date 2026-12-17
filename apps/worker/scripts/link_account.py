@@ -6,7 +6,7 @@ Run it in YOUR terminal (never through an agent):
     uv run python scripts/link_account.py \
         --worker-url https://<worker>.vercel.app \
         --user-id <uuid of your Supabase Auth user> \
-        --token-file ../../spikes/carelink/.secrets/logindata.json
+        --token-file scripts/.secrets/logindata.json
 
 - ADMIN_HMAC_SECRET is read from the environment or asked for (hidden).
 - The token goes over HTTPS to /admin/link, signed; the worker encrypts it

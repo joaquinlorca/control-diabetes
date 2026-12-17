@@ -1,4 +1,4 @@
-# CLI deploys upload only what the apps need. Never secrets, spikes or local caches.
+# CLI deploys upload only what the apps need. Never secrets or local caches.
 /*
 !/apps
 !/packages
@@ -19,3 +19,4 @@
 **/.env*
 **/tests
 packages/db/supabase
+apps/worker/scripts/upstream
