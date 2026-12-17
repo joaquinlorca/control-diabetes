@@ -15,7 +15,7 @@ fi
 
 bin="${GITLEAKS_BIN:-}"
 if [ -z "$bin" ]; then
-  cache="${XDG_CACHE_HOME:-$HOME/.cache}/control-diabetes/gitleaks-${GITLEAKS_VERSION}"
+  cache="${XDG_CACHE_HOME:-$HOME/.cache}/glico/gitleaks-${GITLEAKS_VERSION}"
   bin="$cache/gitleaks"
   if [ ! -x "$bin" ]; then
     os=$(uname -s | tr '[:upper:]' '[:lower:]')

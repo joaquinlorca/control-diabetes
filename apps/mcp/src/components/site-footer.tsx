@@ -30,9 +30,6 @@ export function SiteFooter() {
           ))}
         </nav>
       </div>
-      <div className="mx-auto max-w-6xl px-4 pb-10 font-mono text-xs text-faint sm:px-6">
-        Código abierto · AGPL-3.0 · Proyecto independiente, sin relación con Medtronic ni Anthropic.
-      </div>
     </footer>
   );
 }

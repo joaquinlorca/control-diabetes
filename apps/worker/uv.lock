@@ -216,7 +216,7 @@ wheels = [
 ]
 
 [[package]]
-name = "control-diabetes-worker"
+name = "glico-worker"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [

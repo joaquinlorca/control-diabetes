@@ -5,7 +5,7 @@ import { SiteHeader } from "@/components/site-header";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
-  title: "Pruébalo · control-diabetes",
+  title: "Pruébalo · Glico",
   description: "Chat de simulación con datos falsos: mira cómo responde el conector en Claude.",
 };
 

@@ -1,5 +1,5 @@
 [project]
-name = "control-diabetes-worker"
+name = "glico-worker"
 version = "0.1.0"
 description = "CareLink ingestion worker (Vercel project 'worker')"
 license = "AGPL-3.0-only"

@@ -25,8 +25,8 @@ export async function DemoSection({ id = "probar" }: { id?: string }) {
           />
           <Reveal delay={250}>
             <p className="mx-auto mt-4 max-w-xl text-balance text-lg text-muted">
-              Chat de simulación con datos falsos. Pregunta lo que quieras sobre una persona
-              ficticia con una MiniMed 780G.
+              Chat de simulación. Pregunta lo que quieras sobre una persona ficticia con una MiniMed
+              780G.
             </p>
           </Reveal>
         </div>

@@ -239,10 +239,6 @@ export function DemoChat({ provider, model, hasApiKey, isAdmin, dailyLimit }: De
             <p className="mt-5 max-w-md text-balance text-lg font-medium">
               Pregunta como si fueran tus datos.
             </p>
-            <p className="mt-2 max-w-md text-balance text-sm text-muted">
-              Tengo las lecturas de una persona inventada con una MiniMed 780G. Elige una pregunta o
-              escribe la tuya.
-            </p>
             <div className="mt-7 grid w-full max-w-2xl gap-3 sm:grid-cols-3">
               {SUGGESTIONS.map((s, i) => (
                 <button

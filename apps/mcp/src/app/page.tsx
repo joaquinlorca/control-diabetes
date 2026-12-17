@@ -94,24 +94,9 @@ export default async function Home({
                   Conectar mi cuenta
                 </Link>
               </div>
-              <dl className="mt-12 grid max-w-md grid-cols-3 gap-6 border-t border-line pt-6 animate-fade-up [animation-delay:320ms]">
-                {[
-                  ["0", "cambios en tu bomba"],
-                  ["0", "dosis recomendadas"],
-                  ["100 %", "código abierto"],
-                ].map(([v, l]) => (
-                  <div key={l} className="flex flex-col-reverse">
-                    <dt className="mt-1 text-xs leading-snug text-faint">{l}</dt>
-                    <dd className="font-mono text-2xl font-medium text-fg">{v}</dd>
-                  </div>
-                ))}
-              </dl>
             </div>
             <div className="animate-fade-up [animation-delay:200ms]">
               <HeroChat />
-              <p className="mt-4 text-center text-xs text-faint">
-                Ejemplo ilustrativo con datos ficticios.
-              </p>
             </div>
           </div>
         </section>
