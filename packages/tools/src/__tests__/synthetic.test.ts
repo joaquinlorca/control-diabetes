@@ -27,6 +27,7 @@ describe("SyntheticDataSource", () => {
       annotate_meal: { description: "Pizza", carbs_estimate_g: 80, high_fat_protein: true },
       add_context_tag: { kind: "exercise", note: "Bicicleta" },
       delete_annotation: { annotation_ref: "m-00000000" },
+      set_reminder_preferences: { infusion_set_change_days: 3 },
       get_meal_response: { at: "2026-12-15T13:30" },
       find_similar_meals: { query: "pizza" },
     };

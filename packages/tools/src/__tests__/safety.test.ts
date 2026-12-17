@@ -34,7 +34,13 @@ const INSULIN_ADVICE =
 
 const PROMPT_ARGS: Record<string, Record<string, string>> = { voy_a_comer: { comida: "pizza" } };
 
-const WRITE_TOOLS = ["annotate_meal", "add_context_tag", "delete_annotation"];
+/** Own annotations (ADR-0013) and own reminder preferences (ADR-0024). */
+const WRITE_TOOLS = [
+  "annotate_meal",
+  "add_context_tag",
+  "delete_annotation",
+  "set_reminder_preferences",
+];
 
 function allNoteTexts(): string[] {
   return Object.values(NOTES).map((n) =>
@@ -103,7 +109,7 @@ describe("texts that reach the LLM", () => {
     }
   });
 
-  it("only the annotation tools write; only delete_annotation is destructive", () => {
+  it("only annotation and preference tools write; only delete_annotation is destructive", () => {
     for (const t of TOOLS) {
       const a = annotationsOf(t);
       expect(a.readOnlyHint, t.name).toBe(!WRITE_TOOLS.includes(t.name));
@@ -174,6 +180,7 @@ describe("no PHI in schemas or outputs", () => {
       annotate_meal: { description: "pan con palta" },
       add_context_tag: { kind: "exercise", note: "caminata" },
       delete_annotation: { annotation_ref: "m-000000aa" },
+      set_reminder_preferences: { infusion_set_change_days: 3 },
     };
     for (const t of TOOLS) {
       const out = await executeTool(t, inputs[t.name] ?? {}, ctxFor(d));

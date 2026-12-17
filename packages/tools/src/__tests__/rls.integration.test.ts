@@ -16,7 +16,9 @@ import {
   deleteAnnotation,
   listAnnotations,
 } from "../annotation-tools";
+import { getHighlights } from "../highlight-tools";
 import { findSimilarMealsTool } from "../meal-tools";
+import { setReminderPreferences } from "../preference-tools";
 import {
   executeTool,
   findEventsTool,
@@ -155,6 +157,44 @@ describe.skipIf(!enabled)("RLS through the tools (local Supabase)", () => {
       ctxAs(a.token),
     )) as Out;
     expect(tagDel.deleted).toBe(true);
+  });
+
+  it("highlights: each user's insight_log is their own and nothing repeats", async () => {
+    const [a, b] = users;
+    if (!a || !b) throw new Error("seed missing");
+    const first = (await executeTool(getHighlights, {}, ctxAs(a.token))) as Out;
+    const keys = first.highlights.map((h: Out) => h.insight_key);
+    expect(keys.length).toBeGreaterThan(0);
+    expect(first.notes.join(" ")).not.toMatch(/podrían repetirse/);
+    // The upsert went through RLS: the same call does not repeat anything.
+    const again = (await executeTool(getHighlights, {}, ctxAs(a.token))) as Out;
+    expect(again.highlights.map((h: Out) => h.insight_key)).toEqual(
+      expect.not.arrayContaining(keys),
+    );
+    // B's log is separate: B still gets its own first night summary.
+    const forB = (await executeTool(getHighlights, {}, ctxAs(b.token))) as Out;
+    const night = keys.find((k: string) => k.startsWith("night:"));
+    expect(forB.highlights.map((h: Out) => h.insight_key)).toContain(night);
+    const logA = await admin.from("insight_log").select("insight_key").eq("user_id", a.id);
+    expect((logA.data ?? []).map((r) => r.insight_key).sort()).toEqual([...keys].sort());
+  });
+
+  it("reminder preference: each user updates only their own profile", async () => {
+    const [a, b] = users;
+    if (!a || !b) throw new Error("seed missing");
+    const saved = (await executeTool(
+      setReminderPreferences,
+      { infusion_set_change_days: 3 },
+      ctxAs(a.token),
+    )) as Out;
+    expect(saved.saved).toBe(true);
+    const rows = await admin
+      .from("profiles")
+      .select("user_id, infusion_set_change_days")
+      .in("user_id", [a.id, b.id]);
+    const byId = Object.fromEntries((rows.data ?? []).map((r) => [r.user_id, r]));
+    expect(byId[a.id]?.infusion_set_change_days).toBe(3);
+    expect(byId[b.id]?.infusion_set_change_days).toBeNull();
   });
 
   it("a forged or missing token reads nothing", async () => {

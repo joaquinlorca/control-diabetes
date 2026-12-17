@@ -37,7 +37,7 @@
 ## Ampliaciones (2026-12-10, tras el ADR-0012)
 
 - **Etapa 3:** se suman tools de anotaciones (ADR-0013), `get_meal_response`, `find_similar_meals`, `get_agp`, `get_weekly_report` y `find_patterns`.
-- **Etapa 4:** se suma `get_highlights` (ADR-0014).
+- **Etapa 4:** se suma `get_highlights` (ADR-0014) y el prompt "Revisión de la mañana" (`revision_de_la_manana`).
 - **Prompts MCP en español:** "¿Cómo estuvo mi día?", "Compara semanas" y "Prepárame para el médico".
 - **Las descripciones de las tools son parte del producto:** deben estar escritas para que un agente como Duet sepa cuándo llamarlas, y deben recordar que nunca se sugieren dosis.
 

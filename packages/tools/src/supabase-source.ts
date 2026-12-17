@@ -94,11 +94,24 @@ export class SupabaseDataSource implements DataSource {
 
   async profile(): Promise<Profile> {
     const row = check(
-      await this.db.from("profiles").select("timezone, target_low, target_high").maybeSingle(),
+      await this.db
+        .from("profiles")
+        .select("timezone, target_low, target_high, infusion_set_change_days")
+        .maybeSingle(),
     );
     return row
-      ? { timezone: row.timezone, targetLow: row.target_low, targetHigh: row.target_high }
-      : { timezone: "America/Santiago", targetLow: 70, targetHigh: 180 };
+      ? {
+          timezone: row.timezone,
+          targetLow: row.target_low,
+          targetHigh: row.target_high,
+          infusionSetChangeDays: row.infusion_set_change_days,
+        }
+      : {
+          timezone: "America/Santiago",
+          targetLow: 70,
+          targetHigh: 180,
+          infusionSetChangeDays: null,
+        };
   }
 
   async syncInfo(): Promise<SyncInfo> {
@@ -374,5 +387,44 @@ export class SupabaseDataSource implements DataSource {
     const deleted =
       check(await this.db.from(table).delete().eq("id", rows[0]!.id).select("id")) ?? []; // eslint-disable-line @typescript-eslint/no-non-null-assertion
     return deleted.length === 1 ? "deleted" : "not_found";
+  }
+
+  async deliveredInsights(keys: readonly string[]): Promise<Map<string, number>> {
+    const out = new Map<string, number>();
+    if (keys.length === 0) return out;
+    const rows =
+      check(
+        await this.db
+          .from("insight_log")
+          .select("insight_key, delivered_at")
+          .in("insight_key", [...keys]),
+      ) ?? [];
+    for (const r of rows) if (r.delivered_at) out.set(r.insight_key, ms(r.delivered_at));
+    return out;
+  }
+
+  async setInfusionSetChangeDays(days: number | null): Promise<void> {
+    // RLS limits the update to the caller's own profile row; the filter only
+    // makes the statement explicit (no table-wide update without a WHERE).
+    const rows =
+      check(
+        await this.db
+          .from("profiles")
+          .update({ infusion_set_change_days: days })
+          .not("user_id", "is", null)
+          .select("infusion_set_change_days"),
+      ) ?? [];
+    if (rows.length !== 1) throw new DataAccessError("profile_not_found");
+  }
+
+  async markInsightsDelivered(keys: readonly string[], at: number): Promise<void> {
+    if (keys.length === 0) return;
+    // user_id defaults to the caller (RLS); first_seen_at keeps its first value.
+    check(
+      await this.db.from("insight_log").upsert(
+        keys.map((k) => ({ insight_key: k, delivered_at: iso(at) })),
+        { onConflict: "user_id,insight_key" },
+      ),
+    );
   }
 }

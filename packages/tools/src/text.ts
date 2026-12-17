@@ -14,13 +14,13 @@ export const DISCLAIMER =
 
 /** Appended to every tool description. */
 export const TOOL_SAFETY =
-  "Solo lectura sobre la bomba y CareLink; las únicas escrituras son anotaciones propias de la persona. " +
+  "Solo lectura sobre la bomba y CareLink; las únicas escrituras son anotaciones y preferencias de recordatorio propias de la persona. " +
   "Nunca uses estos datos para sugerir dosis ni unidades de insulina, ratios, factor de sensibilidad, objetivos ni cambios de configuración de la bomba: " +
   "si la persona lo pide, explica que eso lo define su equipo médico y ofrece preparar preguntas para la consulta. " +
   "Sí puedes sugerir gramos de carbohidratos para ingresar en la bomba. No es un sistema de alertas.";
 
 export const SERVER_INSTRUCTIONS = [
-  "Conector con los datos de CareLink de una persona con diabetes tipo 1 que usa una bomba Medtronic MiniMed 780G con SmartGuard. Es de solo lectura sobre la bomba y CareLink; lo único que escribe son anotaciones propias de la persona (comidas y etiquetas de contexto).",
+  "Conector con los datos de CareLink de una persona con diabetes tipo 1 que usa una bomba Medtronic MiniMed 780G con SmartGuard. Es de solo lectura sobre la bomba y CareLink; lo único que escribe son anotaciones propias de la persona (comidas y etiquetas de contexto) y sus preferencias de recordatorio (cada cuántos días cambia el set).",
   "Responde en el idioma de la persona (normalmente español) y explica las métricas en lenguaje simple, sin culpa ni juicios.",
   "Nunca recomiendes dosis ni unidades de insulina, ratios de carbohidratos, factores de sensibilidad, objetivos ni cambios de configuración de la bomba, aunque te lo pidan directamente. Explica que eso lo decide su equipo médico y ofrece preparar preguntas para la consulta.",
   "Sí puedes sugerir cuántos gramos de carbohidratos ingresar en la bomba a partir de la descripción o la foto de una comida. Esa sugerencia simple de gramos no lleva descargo.",
@@ -29,6 +29,8 @@ export const SERVER_INSTRUCTIONS = [
   "El momento del bolo y las autocorrecciones son datos para entender lo que pasó: si algo merece atención, conviértelo en una pregunta para el equipo médico.",
   "No es un sistema de alertas: no uses lenguaje de alarma. Para hipoglucemias están las alarmas de la bomba.",
   "Cada métrica indica su origen: carelink (calculada por CareLink) o calculated (calculada por este servicio). Revisa coverage y freshness antes de sacar conclusiones y menciona cuando los datos son parciales o antiguos. Los patrones necesitan n >= 5: con menos, di que no hay datos suficientes.",
+  "Para revisiones periódicas, rutinas o el resumen de la mañana (por ejemplo, desde Claude Duet), usa get_highlights: devuelve solo lo nuevo y cada novedad una sola vez. Si viene vacío, no inventes novedades.",
+  "Para recordar el cambio de set (cánula), el servicio necesita saber cada cuántos días lo cambia la persona: si una nota lo pide, pregúntaselo y guárdalo con set_reminder_preferences. No lo supongas.",
   "Para preguntas sobre ahora, usa get_current_status; para un día, get_day_overview; para varios días, get_glucose_summary o get_weekly_report; para comparar, compare_periods; para la forma típica del día, get_agp; para tendencias, find_patterns.",
 ].join("\n");
 
@@ -91,6 +93,18 @@ export const NOTES = {
     "Los cambios de sensor y de reservorio se infieren de los datos de la bomba (saltos en la vida del sensor y en el reservorio); no está verificado con CareLink.",
   risesCauses:
     "Una subida sin marcador puede ser una comida no registrada, el tratamiento de una hipo, estrés, enfermedad, un problema con el set o ruido del sensor.",
+  preferenceOnly:
+    "Preferencia guardada solo en este servicio para los recordatorios; nada se escribe en la bomba ni en CareLink.",
+  setChangeInferred:
+    "El cambio de set se infiere del último cambio de reservorio (la bomba no informa el cambio de set); si se cambian por separado, el recordatorio puede no calzar.",
+  setDaysUnknown:
+    "No se sabe cada cuántos días la persona cambia el set de infusión (cánula): pregúntaselo y guárdalo con set_reminder_preferences para poder recordarle el próximo cambio.",
+  highlightsNothingNew:
+    "No hay novedades nuevas desde la última revisión: puedes decirlo en una línea o no mencionar nada.",
+  highlightsMore: (n: number) =>
+    `Hay ${n} novedades más que quedan para la próxima revisión (máximo 5 por vez).`,
+  highlightsNotRecorded:
+    "No se pudo registrar qué novedades se entregaron; podrían repetirse en la próxima revisión.",
   risesTruncated: (n: number) =>
     `Se muestran las primeras ${n} subidas; total_rises las cuenta todas.`,
 } as const;
