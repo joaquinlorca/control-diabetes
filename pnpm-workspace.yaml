@@ -1,3 +1,8 @@
 packages:
   - "apps/*"
   - "packages/*"
+
+# protobufjs (via @google/genai) ships a postinstall that only checks CLI
+# versions; it is not needed, so it is explicitly not allowed to run.
+allowBuilds:
+  protobufjs: false

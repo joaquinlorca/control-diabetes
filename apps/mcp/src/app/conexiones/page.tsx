@@ -1,5 +1,8 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import Link from "next/link";
+import { PageShell } from "@/components/page-shell";
+import { btnDanger, card, noticeError, noticeInfo, noticeOk } from "@/components/ui";
 import { withNext } from "@/lib/next-path";
 import { supabaseServer } from "@/lib/supabase/server";
 
@@ -36,31 +39,48 @@ export default async function Connections({
   const { data: grants, error } = await supabase.auth.oauth.listGrants();
 
   return (
-    <main>
-      <h1>Conexiones activas</h1>
-      <p>
-        Aplicaciones que pueden leer tus datos a través del conector. Al revocar, dejan de tener
-        acceso de inmediato.
-      </p>
-      {error ? <p>No se pudieron cargar las conexiones.</p> : null}
-      {grants && grants.length === 0 ? <p>No hay conexiones activas.</p> : null}
-      <ul>
-        {(grants ?? []).map((g) => (
-          <li key={g.client.id}>
-            <strong>{g.client.name || "Aplicación sin nombre"}</strong>
-            {g.granted_at ? ` · desde ${dateFmt.format(new Date(g.granted_at))}` : ""}{" "}
-            <form action={revoke} style={{ display: "inline" }}>
-              <input type="hidden" name="client_id" value={g.client.id} />
-              <button type="submit">Revocar</button>
-            </form>
-          </li>
-        ))}
-      </ul>
-      {params.ok ? <p>Acceso revocado.</p> : null}
-      {params.e ? <p>No se pudo revocar. Intenta de nuevo.</p> : null}
-      <p>
-        <a href="/cuenta">Mi cuenta</a>
-      </p>
-    </main>
+    <PageShell
+      eyebrow="Cuenta"
+      title="Conexiones activas"
+      intro="Aplicaciones que pueden leer tus datos a través del conector. Al revocar, dejan de tener acceso de inmediato."
+    >
+      <div className="space-y-4">
+        {params.ok ? <p className={noticeOk}>Acceso revocado.</p> : null}
+        {params.e ? <p className={noticeError}>No se pudo revocar. Intenta de nuevo.</p> : null}
+        {error ? <p className={noticeError}>No se pudieron cargar las conexiones.</p> : null}
+        {grants && grants.length === 0 ? (
+          <p className={noticeInfo}>No hay conexiones activas.</p>
+        ) : null}
+        {(grants ?? []).length > 0 ? (
+          <ul className={`${card} divide-y divide-line`}>
+            {(grants ?? []).map((g) => (
+              <li key={g.client.id} className="flex items-center justify-between gap-4 p-5">
+                <div className="min-w-0">
+                  <div className="truncate font-medium">
+                    {g.client.name || "Aplicación sin nombre"}
+                  </div>
+                  {g.granted_at ? (
+                    <div className="mt-0.5 text-xs text-faint">
+                      Desde {dateFmt.format(new Date(g.granted_at))}
+                    </div>
+                  ) : null}
+                </div>
+                <form action={revoke}>
+                  <input type="hidden" name="client_id" value={g.client.id} />
+                  <button type="submit" className={btnDanger}>
+                    Revocar
+                  </button>
+                </form>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        <p className="pt-2 text-sm">
+          <Link href="/cuenta" className="text-accent hover:underline">
+            Mi cuenta →
+          </Link>
+        </p>
+      </div>
+    </PageShell>
   );
 }

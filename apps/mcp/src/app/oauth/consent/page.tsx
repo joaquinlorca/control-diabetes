@@ -1,4 +1,7 @@
 import { redirect } from "next/navigation";
+import Link from "next/link";
+import { PageShell } from "@/components/page-shell";
+import { btnGhost, btnPrimary, card, noticeError, noticeWarn } from "@/components/ui";
 import { hasCurrentConsent } from "@/lib/consent";
 import { withNext } from "@/lib/next-path";
 import { supabaseServer } from "@/lib/supabase/server";
@@ -43,10 +46,11 @@ export default async function OAuthConsent({
   const id = params.authorization_id ?? "";
   if (!ID_RE.test(id)) {
     return (
-      <main>
-        <h1>Conectar con Claude</h1>
-        <p>Falta la solicitud de autorización. Vuelve a Claude e intenta conectar de nuevo.</p>
-      </main>
+      <PageShell eyebrow="Autorización" title="Conectar con Claude">
+        <p className={noticeWarn}>
+          Falta la solicitud de autorización. Vuelve a Claude e intenta conectar de nuevo.
+        </p>
+      </PageShell>
     );
   }
   const self = `/oauth/consent?authorization_id=${id}`;
@@ -61,10 +65,11 @@ export default async function OAuthConsent({
   const { data, error } = await supabase.auth.oauth.getAuthorizationDetails(id);
   if (error || !data) {
     return (
-      <main>
-        <h1>Conectar con Claude</h1>
-        <p>La solicitud ya no es válida o expiró. Vuelve a Claude e intenta conectar de nuevo.</p>
-      </main>
+      <PageShell eyebrow="Autorización" title="Conectar con Claude">
+        <p className={noticeWarn}>
+          La solicitud ya no es válida o expiró. Vuelve a Claude e intenta conectar de nuevo.
+        </p>
+      </PageShell>
     );
   }
   // Already approved before: Supabase answers with the redirect directly.
@@ -73,39 +78,58 @@ export default async function OAuthConsent({
   const clientHost = host(data.client.uri);
   const redirectHost = host(data.redirect_uri);
   return (
-    <main>
-      <h1>Conectar con Claude</h1>
-      <p>
-        <strong>{data.client.name || "Una aplicación"}</strong>
-        {clientHost ? ` (${clientHost})` : ""} quiere acceder a tus datos de diabetes.
-      </p>
-      <p>Si lo autorizas, podrá:</p>
-      <ul>
-        <li>
-          Leer tus datos de glucosa, insulina, comidas registradas y estado de la bomba y el sensor.
-        </li>
-        <li>Pedir una actualización de tus datos desde CareLink.</li>
-      </ul>
-      <p>No podrá:</p>
-      <ul>
-        <li>Cambiar nada en tu bomba ni en CareLink: el servicio es de solo lectura.</li>
-        <li>Ver tu correo ni tu nombre en las respuestas de las herramientas.</li>
-      </ul>
-      <p>
-        Recuerda: no recomienda dosis y no es un sistema de alertas. Puedes revocar el acceso cuando
-        quieras en <a href="/conexiones">Conexiones activas</a>.
-      </p>
-      {redirectHost ? <p>Al terminar volverás a: {redirectHost}</p> : null}
-      <form action={decide}>
-        <input type="hidden" name="authorization_id" value={id} />
-        <button type="submit" name="decision" value="approve">
-          Autorizar
-        </button>{" "}
-        <button type="submit" name="decision" value="deny">
-          Rechazar
-        </button>
-      </form>
-      {params.e ? <p>No se pudo completar. Intenta de nuevo.</p> : null}
-    </main>
+    <PageShell
+      eyebrow="Autorización"
+      title="Conectar con Claude"
+      intro={
+        <>
+          <strong className="text-fg">{data.client.name || "Una aplicación"}</strong>
+          {clientHost ? ` (${clientHost})` : ""} quiere acceder a tus datos de diabetes.
+        </>
+      }
+    >
+      <div className="space-y-5">
+        <div className={`${card} grid gap-6 p-6 sm:grid-cols-2`}>
+          <div>
+            <h2 className="text-sm font-medium text-ok">Podrá</h2>
+            <ul className="mt-3 space-y-2 text-sm leading-relaxed text-muted">
+              <li>
+                Leer tus datos de glucosa, insulina, comidas registradas y estado de la bomba y el
+                sensor.
+              </li>
+              <li>Pedir una actualización de tus datos desde CareLink.</li>
+            </ul>
+          </div>
+          <div>
+            <h2 className="text-sm font-medium text-danger">No podrá</h2>
+            <ul className="mt-3 space-y-2 text-sm leading-relaxed text-muted">
+              <li>Cambiar nada en tu bomba ni en CareLink: el servicio es de solo lectura.</li>
+              <li>Ver tu correo ni tu nombre en las respuestas de las herramientas.</li>
+            </ul>
+          </div>
+        </div>
+        <p className="text-sm leading-relaxed text-muted">
+          Recuerda: no recomienda dosis y no es un sistema de alertas. Puedes revocar el acceso
+          cuando quieras en{" "}
+          <Link href="/conexiones" className="text-accent hover:underline">
+            Conexiones activas
+          </Link>
+          .
+        </p>
+        {redirectHost ? (
+          <p className="font-mono text-xs text-faint">Al terminar volverás a: {redirectHost}</p>
+        ) : null}
+        <form action={decide} className="flex flex-col gap-3 sm:flex-row">
+          <input type="hidden" name="authorization_id" value={id} />
+          <button type="submit" name="decision" value="approve" className={`${btnPrimary} flex-1`}>
+            Autorizar
+          </button>
+          <button type="submit" name="decision" value="deny" className={`${btnGhost} flex-1`}>
+            Rechazar
+          </button>
+        </form>
+        {params.e ? <p className={noticeError}>No se pudo completar. Intenta de nuevo.</p> : null}
+      </div>
+    </PageShell>
   );
 }

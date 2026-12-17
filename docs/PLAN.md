@@ -12,12 +12,12 @@ Un **servidor MCP remoto** (con OAuth) que conecta los datos de la MiniMed 780G 
 **Fase personal:** un único usuario de prueba. La escala (más usuarios, pool de cuentas Care Partner, legal, planes pagos) se ve después (Etapa 5+). Una web completa queda como posibilidad futura, no comprometida.
 
 **Componentes:**
-- `apps/mcp`: Next.js mínimo. Contiene el endpoint MCP, el login (magic link), la pantalla de consentimiento OAuth y "Conexiones activas". **No tiene dashboard ni chat.**
+- `apps/mcp`: Next.js mínimo. Contiene el endpoint MCP, el login (magic link), la pantalla de consentimiento OAuth y "Conexiones activas". **No tiene dashboard ni chat para usuarios.** Solo tiene una demo pública (`/probar`) con datos sintéticos y límite por IP, para probar el MCP sin cuenta y para probar los PRs (ADR-0022).
 - `apps/worker`: Python. Hace la ingesta desde CareLink.
 - `packages/analytics`: TypeScript. Calcula solo las métricas que CareLink no entrega (ADR-0015).
 
 **No objetivos:**
-- Web con dashboard o chat propio.
+- Web con dashboard o chat propio. La demo `/probar` (ADR-0022) usa solo datos ficticios: no es un chat sobre los datos de la persona.
 - LLM en nuestro backend.
 - Otras marcas (Dexcom, Libre), aunque la arquitectura no lo impide.
 - App nativa.
@@ -87,6 +87,8 @@ Un **servidor MCP remoto** (con OAuth) que conecta los datos de la MiniMed 780G 
 | 16 | Worker con rol propio `carelink_worker` por el pooler | [0016](adr/0016-acceso-del-worker-a-postgres.md) |
 | 17 | Timestamps locales de CareLink a UTC | [0017](adr/0017-timestamps-locales-a-utc.md) |
 | 19 | **Sync bajo demanda desde el MCP** con una RPC y pg_net, sin secretos en `apps/mcp` | [0019](adr/0019-sync-bajo-demanda-desde-el-mcp.md) |
+| 22 | **Demo pública del MCP** (`/probar`) con datos sintéticos y límite de 10 preguntas por IP al día (200 en total), para probar sin cuenta y probar los PRs (excepción acotada al ADR-0012) | [0022](adr/0022-demo-publica-del-mcp.md) |
+| 23 | **Landing pública** en `/` con la demo integrada, `/terminos` y un sistema visual propio (Tailwind v4, morado sobre negro); la demo muestra solo la conversación | [0023](adr/0023-landing-y-sistema-visual.md) |
 
 ## 4. Arquitectura
 

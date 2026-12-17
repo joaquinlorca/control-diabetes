@@ -1,6 +1,6 @@
 # CLAUDE.md — control-diabetes
 
-Servidor **MCP remoto** para personas con diabetes que usan la Medtronic MiniMed 780G. Conecta sus datos de CareLink con Claude (incluido Claude Duet, para avisos proactivos). **No hay web de producto ni LLM propio** (ADR-0012); la única web es una mini web para login y consentimiento OAuth. Fase actual: personal (un único usuario de prueba).
+Servidor **MCP remoto** para personas con diabetes que usan la Medtronic MiniMed 780G. Conecta sus datos de CareLink con Claude (incluido Claude Duet, para avisos proactivos). **No hay web de producto ni LLM propio** (ADR-0012); la web es una landing informativa (ADR-0023) más las páginas de login y consentimiento OAuth. La única excepción es la demo pública `/probar`, que usa solo datos sintéticos de una persona ficticia (ADR-0022). Fase actual: personal (un único usuario de prueba).
 
 - Plan: `docs/PLAN.md`
 - Decisiones: `docs/adr/`
@@ -20,14 +20,14 @@ Servidor **MCP remoto** para personas con diabetes que usan la Medtronic MiniMed
 4. **Nunca registrar en logs** tokens, refresh tokens, payloads de CareLink, valores de glucosa, insulina, emails ni nombres. Los loggers usan una lista de campos permitidos.
 5. **Datos mínimos y política de retención** (ADR-0009). El JSON crudo de CareLink no se persiste.
 6. **Consentimiento explícito y versionado**, y la opción **"borrar mi cuenta y todos mis datos"**, que debe funcionar y tener test.
-7. **Las salidas de las tools (que llegan al LLM del usuario) son datos agregados o series reducidas** que vienen de `packages/analytics`. Nunca incluyen nombre, email, usuario de CareLink ni IDs internos. Nada de PHI en los JSON schemas. No hay LLM en nuestro backend.
+7. **Las salidas de las tools (que llegan al LLM del usuario) son datos agregados o series reducidas** que vienen de `packages/analytics`. Nunca incluyen nombre, email, usuario de CareLink ni IDs internos. Nada de PHI en los JSON schemas. No hay LLM en nuestro backend al servicio de usuarios. La excepción es la demo pública `/probar` (ADR-0022): solo usa datos sintéticos, nunca lee cuentas reales y tiene límite por IP.
 8. **Cumplimiento de la Ley 21.719 (Chile).** Los datos de salud son sensibles.
 9. **El producto NO recomienda dosis ni cambios de configuración de la bomba.** Analiza, explica y prepara preguntas para el médico. Es **solo lectura sobre la bomba y CareLink**. Las únicas escrituras permitidas son anotaciones propias del usuario (ADR-0013). Las descripciones de las tools, los prompts MCP y las notas en las salidas lo refuerzan, y hay tests que lo verifican. **Sí se pueden sugerir gramos de carbohidratos** para ingresar en la bomba (desde la descripción o la foto de una comida) y ajustar esos gramos respecto a una vez anterior parecida, con reglas deterministas de `packages/analytics` basadas en fuentes publicadas (ADR-0020). Esas reglas nunca suben gramos si hubo hipoglucemia, dicen n y cierran con un descargo que remite al médico tratante. **Nunca** unidades de insulina, ratios, factor de sensibilidad, objetivos ni cambios de configuración.
 10. **No es un sistema de alertas.** Nada de prioridades "urgentes" ni lenguaje de alarma (ADR-0014). Para hipoglucemias están las alarmas de la bomba.
 
 ## Arquitectura (resumen)
 
-- `apps/mcp`: Next.js mínimo. Incluye `/api/mcp` (`mcp-handler` 2.x), `/login`, `/oauth/consent`, `/conexiones` y `.well-known/*`. No hay dashboard ni chat.
+- `apps/mcp`: Next.js con Tailwind v4. Incluye la landing `/`, `/terminos`, `/api/mcp` (`mcp-handler` 2.x), `/login`, `/oauth/consent`, `/conexiones` y `.well-known/*` (ADR-0023). No hay dashboard ni chat sobre datos reales. `/probar` es una demo pública: corre el mismo registro de tools sobre `SyntheticDataSource` con un LLM externo (Gemini por defecto, o Anthropic), con 10 preguntas por IP al día y 200 en total (`private.playground_usage`, solo hashes de IP con sal). Los admins (`ADMIN_USER_IDS`) no tienen límite (ADR-0022, `apps/mcp/README.md`).
 - `apps/worker`: Python (uv, FastAPI). Expone `/sync` y `/admin/link`, protegidos con HMAC, y tiene el cliente CareLink vendorizado en `apps/worker/carelink/` (ver `UPSTREAM.md`). Lo dispara pg_cron mediante pg_net, solo cuando a algún vínculo le toca sincronizar.
 - `packages/analytics`: la **única** implementación de las métricas que calculamos nosotros (ventanas de varios días, GMI, CV, eventos, AGP, patrones, respuesta a comidas, stats de la 780G y highlights). Si CareLink ya entrega una métrica para la ventana pedida, se usa la de CareLink y no se recalcula (ADR-0015). Son funciones puras, deterministas y con tests.
 - `packages/db`: migraciones de Supabase (fuente de verdad del esquema) y tipos generados.

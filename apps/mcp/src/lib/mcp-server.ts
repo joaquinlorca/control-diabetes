@@ -33,12 +33,18 @@ function contextFor(ctx: ServerContext): ToolContext | null {
   };
 }
 
-function errorCode(e: unknown): string {
+export function errorCode(e: unknown): string {
   if (e instanceof ToolInputError) return "bad_input";
   if (e instanceof Error && e.message.startsWith("data_access_error:"))
     return e.message.slice(0, 40);
   if (e instanceof Error && e.name === "ZodError") return "contract";
   return "internal";
+}
+
+/** What the LLM sees when a tool fails: never internal details. */
+export function toolErrorText(e: unknown, tool: (typeof TOOLS)[number]): string {
+  if (e instanceof ToolInputError) return e.message;
+  return annotationsOf(tool).readOnlyHint ? GENERIC_ERROR : WRITE_ERROR;
 }
 
 export function registerAll(server: McpServer): void {
@@ -75,13 +81,7 @@ export function registerAll(server: McpServer): void {
             error_code: code,
             duration_ms: Date.now() - started,
           });
-          const text =
-            e instanceof ToolInputError
-              ? e.message
-              : annotationsOf(tool).readOnlyHint
-                ? GENERIC_ERROR
-                : WRITE_ERROR;
-          return { isError: true, content: [{ type: "text", text }] };
+          return { isError: true, content: [{ type: "text", text: toolErrorText(e, tool) }] };
         }
       }) as never,
     );
