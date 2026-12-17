@@ -12,7 +12,7 @@ from worker.logs import log_event
 RESEND_URL = "https://api.resend.com/emails"
 # ⚠️ Not verified: without a verified domain, Resend only delivers to the
 # account owner's address, with a small free quota. Enough for admin alerts.
-SENDER = "control-diabetes <onboarding@resend.dev>"
+SENDER = "Glico <onboarding@resend.dev>"
 
 MESSAGES = {
     "needs_relogin": (
@@ -49,7 +49,7 @@ def send_admin_alert(
             json={
                 "from": SENDER,
                 "to": [settings.admin_email],
-                "subject": f"[control-diabetes] {subject}",
+                "subject": f"[Glico] {subject}",
                 "text": text,
             },
         )

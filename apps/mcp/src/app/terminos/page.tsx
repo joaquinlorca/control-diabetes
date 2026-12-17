@@ -4,7 +4,7 @@ import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 
 export const metadata: Metadata = {
-  title: "Términos y privacidad · control-diabetes",
+  title: "Términos y privacidad · Glico",
   description: "Términos de uso, privacidad y condiciones de la demo pública.",
 };
 
@@ -44,8 +44,8 @@ export default function Terms() {
             </h1>
             <p>Última actualización: 16 de diciembre de 2026.</p>
             <p>
-              control-diabetes es un proyecto independiente y de código abierto, en fase personal.
-              No tiene relación con Medtronic, CareLink, Anthropic ni Google.
+              Glico es un proyecto independiente y de código abierto, en fase personal. No tiene
+              relación con Medtronic, CareLink, Anthropic ni Google.
             </p>
 
             <h2 id="terminos" className="scroll-mt-28">

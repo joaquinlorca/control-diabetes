@@ -7,7 +7,7 @@ import { registerAll } from "@/lib/mcp-server";
 export const maxDuration = 60;
 
 const handler = createMcpHandler(registerAll, {
-  serverInfo: { name: "control-diabetes", version: "0.2.0" },
+  serverInfo: { name: "glico", version: "0.2.0" },
   instructions: SERVER_INSTRUCTIONS,
 });
 

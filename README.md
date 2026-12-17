@@ -1,4 +1,4 @@
-# control-diabetes
+# Glico
 
 Servidor **MCP remoto** (solo lectura sobre la bomba) que conecta los datos de la
 Medtronic MiniMed 780G (vía CareLink) con Claude, incluido Claude Duet para

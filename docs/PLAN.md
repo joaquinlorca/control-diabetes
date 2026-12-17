@@ -1,4 +1,4 @@
-# Plan de implementación — control-diabetes (MCP)
+# Plan de implementación — Glico (MCP)
 
 > Estado: **aprobado** (2026-12-10). Alcance revisado el mismo día: **solo el servidor MCP**.
 > Se trabaja **una etapa por sesión**, con revisión antes de pasar a la siguiente.

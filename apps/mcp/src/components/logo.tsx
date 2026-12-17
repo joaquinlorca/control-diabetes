@@ -56,9 +56,7 @@ export function Logo() {
   return (
     <Link href="/" className="group inline-flex items-center gap-2.5" aria-label="Inicio">
       <LogoMark className="h-7 w-7 transition-transform duration-500 group-hover:rotate-[-8deg]" />
-      <span className="font-mono text-[15px] font-medium tracking-tight">
-        control<span className="text-accent">-</span>diabetes
-      </span>
+      <span className="font-mono text-[15px] font-medium tracking-tight">glico</span>
     </Link>
   );
 }
