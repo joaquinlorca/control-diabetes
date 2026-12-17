@@ -4,7 +4,7 @@ Next.js mínimo: `/api/mcp`, login con magic link, consentimiento OAuth, `/conex
 
 ## Demo pública (`/probar`)
 
-Es un chat donde cualquiera puede probar el MCP **sin cuenta**: pregunta como en Claude y ve qué tools usa el modelo y qué devuelven. También sirve para probar cada PR en su **deploy de preview** antes de mergear. Está pensada para enlazarla desde una futura landing ("pruébalo aquí").
+Es un chat donde cualquiera puede probar el MCP **sin cuenta**, pensado para personas no técnicas: pregunta como en Claude y recibe la respuesta, sin ver las tools. También sirve para probar cada PR en su **deploy de preview** antes de mergear. Está en la landing (`/#probar`, sección «Pruébalo aquí») y también sola en `/probar`.
 
 - Corre el registro único de `packages/tools` en proceso: las mismas descripciones, schemas, instrucciones del servidor y textos de error que ve Claude.ai.
 - **Usa solo datos sintéticos** (`SyntheticDataSource`: 90 días inventados y deterministas de una persona ficticia). Nunca lee una cuenta real ni envía datos reales a un proveedor de LLM.
@@ -13,9 +13,9 @@ Es un chat donde cualquiera puede probar el MCP **sin cuenta**: pregunta como en
 - El modelo lo pone un proveedor externo, en un loop de tool use con un máximo de 12 llamadas por turno:
   - **Gemini** (por defecto si existe `GEMINI_API_KEY`): `gemini-flash-lite-latest`, tier gratis, `@google/genai` con API `v1beta`. Reintenta 2 veces ante un 503.
   - **Anthropic** (`PLAYGROUND_PROVIDER=anthropic`, de pago): `claude-opus-5-5`.
-- ⚠️ Con Gemini validas el **contrato** (schemas, descripciones, salidas, errores, prompts y confirmaciones), pero **no** cómo razona Claude.
-- Muestra cada llamada a tool con su input y output (colapsables) y el resumen del razonamiento. Permite elegir un prompt MCP y reiniciar la conversación. Las tools que escriben piden **Permitir / Rechazar**.
-- **No guarda la conversación.** Los logs son solo eventos con lista blanca (`tool_call`, `prompt_get`, `playground_turn`, `playground_limit`), sin contenido ni IPs.
+- ⚠️ Con Gemini validas el **contrato** (schemas, descripciones, salidas, errores y confirmaciones), pero **no** cómo razona Claude.
+- Muestra solo la conversación: nunca las llamadas a tools, sus inputs y outputs ni el razonamiento. Ofrece tres preguntas de ejemplo y deja escribir cualquier otra. Las respuestas se renderizan con un Markdown mínimo que solo crea elementos React (sin HTML, enlaces ni imágenes). Las tools que escriben (hoy ninguna) pedirían **Permitir / Rechazar**.
+- **No guarda la conversación.** Los logs son solo eventos con lista blanca (`tool_call`, `playground_turn`, `playground_limit`), sin contenido ni IPs.
 - Los POST exigen que el `Origin` coincida con el host (403 si no).
 - **Términos de Gemini (tier gratis):** la página exige mayores de 18 años y avisa que Google puede guardar, revisar con personas y usar las preguntas. Con Gemini, la demo responde **451** a visitas desde el EEE, Suiza y el Reino Unido (`x-vercel-ip-country`), porque ahí solo se permite el tier de pago.
 

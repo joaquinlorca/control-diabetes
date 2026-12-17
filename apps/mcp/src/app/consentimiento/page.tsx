@@ -1,4 +1,7 @@
 import { redirect } from "next/navigation";
+import Link from "next/link";
+import { PageShell } from "@/components/page-shell";
+import { btnPrimary, card, noticeError, noticeOk } from "@/components/ui";
 import { CONSENT_POINTS, CONSENT_VERSION, hasCurrentConsent } from "@/lib/consent";
 import { safeNext, withNext } from "@/lib/next-path";
 import { supabaseServer } from "@/lib/supabase/server";
@@ -28,26 +31,47 @@ export default async function Consent({
   if (current && next) redirect(next);
 
   return (
-    <main>
-      <h1>Consentimiento</h1>
-      <p>Versión {CONSENT_VERSION}</p>
-      <ul>
-        {CONSENT_POINTS.map((p) => (
-          <li key={p}>{p}</li>
-        ))}
-      </ul>
-      {current || params.ok ? (
-        <p>Aceptaste esta versión. Puedes cerrar esta página.</p>
-      ) : (
-        <form action={accept}>
-          <input type="hidden" name="next" value={next ?? ""} />
-          <button type="submit">Acepto</button>
-        </form>
-      )}
-      {params.e ? <p>No se pudo guardar. Intenta de nuevo.</p> : null}
-      <p>
-        <a href="/conexiones">Conexiones activas</a> · <a href="/cuenta">Mi cuenta</a>
-      </p>
-    </main>
+    <PageShell
+      eyebrow={`Versión ${CONSENT_VERSION}`}
+      title="Consentimiento"
+      intro="Antes de conectar tus datos, revisa y acepta cómo se tratan."
+    >
+      <div className="space-y-5">
+        <ol className={`${card} space-y-4 p-6`}>
+          {CONSENT_POINTS.map((p, i) => (
+            <li key={p} className="flex gap-4 text-sm leading-relaxed text-muted">
+              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-accent-soft font-mono text-xs text-accent">
+                {i + 1}
+              </span>
+              <span>{p}</span>
+            </li>
+          ))}
+        </ol>
+        {current || params.ok ? (
+          <p className={noticeOk}>Aceptaste esta versión. Puedes cerrar esta página.</p>
+        ) : (
+          <form action={accept}>
+            <input type="hidden" name="next" value={next ?? ""} />
+            <button type="submit" className={`${btnPrimary} w-full`}>
+              Acepto
+            </button>
+          </form>
+        )}
+        {params.e ? <p className={noticeError}>No se pudo guardar. Intenta de nuevo.</p> : null}
+        <p className="text-sm text-muted">
+          <Link href="/terminos#privacidad" className="text-accent hover:underline">
+            Privacidad
+          </Link>{" "}
+          ·{" "}
+          <Link href="/conexiones" className="text-accent hover:underline">
+            Conexiones activas
+          </Link>{" "}
+          ·{" "}
+          <Link href="/cuenta" className="text-accent hover:underline">
+            Mi cuenta
+          </Link>
+        </p>
+      </div>
+    </PageShell>
   );
 }

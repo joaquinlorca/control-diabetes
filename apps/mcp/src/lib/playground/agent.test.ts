@@ -3,13 +3,7 @@
  * No network, no real data (synthetic values only).
  */
 
-import {
-  PROMPTS,
-  SERVER_INSTRUCTIONS,
-  TOOLS,
-  type ToolContext,
-  type ToolDefinition,
-} from "@cd/tools";
+import { SERVER_INSTRUCTIONS, TOOLS, type ToolContext, type ToolDefinition } from "@cd/tools";
 import { createMcpHandler } from "mcp-handler";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
@@ -23,7 +17,6 @@ import {
   type TurnDeps,
 } from "./agent";
 import { anthropicProvider } from "./anthropic";
-import { promptMeta } from "./meta";
 import type { Step } from "./provider";
 
 /** executeTool records MCP activity first; nothing else of the data source is used by the fake tools. */
@@ -256,16 +249,5 @@ describe("fidelity with /api/mcp", () => {
     const sys = systemPrompt(new Date("2026-12-16T12:00:00Z"));
     expect(sys).toContain(SERVER_INSTRUCTIONS);
     expect(sys).toContain("2026-12-16");
-  });
-
-  it("exposes every MCP prompt with its arguments", () => {
-    const metas = PROMPTS.map(promptMeta);
-    expect(metas.map((m) => m.name)).toEqual(PROMPTS.map((p) => p.name));
-    const doctor = must(metas.find((m) => m.name === "preparar_consulta"));
-    expect(doctor.args[0]).toMatchObject({
-      name: "dias",
-      required: false,
-      options: ["14", "30", "90"],
-    });
   });
 });

@@ -88,6 +88,7 @@ Un **servidor MCP remoto** (con OAuth) que conecta los datos de la MiniMed 780G 
 | 17 | Timestamps locales de CareLink a UTC | [0017](adr/0017-timestamps-locales-a-utc.md) |
 | 19 | **Sync bajo demanda desde el MCP** con una RPC y pg_net, sin secretos en `apps/mcp` | [0019](adr/0019-sync-bajo-demanda-desde-el-mcp.md) |
 | 22 | **Demo pública del MCP** (`/probar`) con datos sintéticos y límite de 10 preguntas por IP al día (200 en total), para probar sin cuenta y probar los PRs (excepción acotada al ADR-0012) | [0022](adr/0022-demo-publica-del-mcp.md) |
+| 23 | **Landing pública** en `/` con la demo integrada, `/terminos` y un sistema visual propio (Tailwind v4, morado sobre negro); la demo muestra solo la conversación | [0023](adr/0023-landing-y-sistema-visual.md) |
 
 ## 4. Arquitectura
 

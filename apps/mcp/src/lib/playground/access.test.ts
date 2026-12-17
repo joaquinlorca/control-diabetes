@@ -7,7 +7,7 @@ import type { ToolContext } from "@cd/tools";
 import { describe, expect, it, vi } from "vitest";
 import { isAdmin, parseAdminIds, resolveAdmin, sameOrigin, type SessionReader } from "./admin";
 import { anthropicProvider } from "./anthropic";
-import { defaultDeps, makeChatHandler, makePromptHandler, type HandlerDeps } from "./handlers";
+import { defaultDeps, makeChatHandler, type HandlerDeps } from "./handlers";
 import { clientIp, ipHash, type Limiter, type TakeResult } from "./limit";
 
 const ADMIN = "00000000-0000-4000-8000-0000000000ad";
@@ -201,10 +201,6 @@ describe("demo handlers", () => {
     );
     expect(res.status).toBe(403);
     expect(l.seen).toHaveLength(0);
-    const prompt = await makePromptHandler(deps(false))(
-      post({ name: "preparar_consulta" }, "https://evil.test"),
-    );
-    expect(prompt.status).toBe(403);
   });
 
   it("says when the API key is missing instead of failing", async () => {
@@ -266,16 +262,5 @@ describe("demo handlers", () => {
     const res = await chat(post(chatBody));
     expect(res.status).toBe(502);
     expect(await res.json()).toEqual({ error: "internal" });
-  });
-
-  it("renders an MCP prompt and validates its arguments", async () => {
-    const prompt = makePromptHandler(deps(true));
-    const ok = await prompt(post({ name: "preparar_consulta", args: { dias: "30" } }));
-    expect(ok.status).toBe(200);
-    expect((await ok.json()).text).toContain("30 días");
-    expect((await prompt(post({ name: "preparar_consulta", args: { dias: "7" } }))).status).toBe(
-      400,
-    );
-    expect((await prompt(post({ name: "nope" }))).status).toBe(400);
   });
 });

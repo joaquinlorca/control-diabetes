@@ -1,21 +1,13 @@
 /**
  * Route handlers of the public MCP demo (ADR-0022), with injectable
  * dependencies so the access rules are unit-tested. Anyone can use it, within
- * a daily question limit per IP; allowlisted admins have no limit. Tools and
- * prompts run over SyntheticDataSource: no real data is read or sent to any
- * LLM provider.
+ * a daily question limit per IP; allowlisted admins have no limit. Tools run
+ * over SyntheticDataSource: no real data is read or sent to any LLM provider.
  */
 
 import Anthropic from "@anthropic-ai/sdk";
 import { ApiError, GoogleGenAI } from "@google/genai";
-import {
-  PROMPTS,
-  TOOLS,
-  SyntheticDataSource,
-  type PromptDefinition,
-  type ToolContext,
-  type ToolDefinition,
-} from "@cd/tools";
+import { TOOLS, SyntheticDataSource, type ToolContext, type ToolDefinition } from "@cd/tools";
 import { z } from "zod";
 import { logEvent } from "@/lib/log";
 import { requireAdmin, sameOrigin, type AdminSession } from "./admin";
@@ -75,7 +67,6 @@ export interface HandlerDeps {
   /** The configured provider, or null when its API key is missing. */
   provider(): Provider | null;
   tools: readonly ToolDefinition[];
-  prompts: readonly PromptDefinition[];
 }
 
 function defaultProvider(): Provider | null {
@@ -108,7 +99,6 @@ export const defaultDeps: HandlerDeps = {
   toolContext: syntheticContext,
   provider: defaultProvider,
   tools: TOOLS,
-  prompts: PROMPTS,
 };
 
 const json = (body: unknown, status = 200) =>
@@ -201,43 +191,6 @@ export function makeChatHandler(deps: HandlerDeps = defaultDeps) {
         duration_ms: Date.now() - started,
       });
       return json({ error: code }, 502);
-    }
-  };
-}
-
-const PromptBody = z.object({
-  name: z.string(),
-  args: z.record(z.string(), z.string()).default({}),
-});
-
-export function makePromptHandler(deps: HandlerDeps = defaultDeps) {
-  return async (request: Request): Promise<Response> => {
-    // No model call here, so no limit: it only renders a prompt over synthetic data.
-    if (!sameOrigin(request)) return crossOrigin();
-
-    let body: z.infer<typeof PromptBody>;
-    try {
-      body = PromptBody.parse(await readJson(request));
-    } catch {
-      return json({ error: "bad_request" }, 400);
-    }
-    const prompt = deps.prompts.find((p) => p.name === body.name);
-    if (!prompt) return json({ error: "unknown_prompt" }, 400);
-
-    // Empty fields mean "not given", like an MCP client that omits optional args.
-    const raw = Object.fromEntries(Object.entries(body.args).filter(([, v]) => v !== ""));
-    const args = prompt.argsSchema
-      ? prompt.argsSchema.safeParse(raw)
-      : { success: true as const, data: {} };
-    if (!args.success) return json({ error: "bad_args" }, 400);
-
-    try {
-      const text = await prompt.build(args.data as never, deps.toolContext());
-      logEvent("prompt_get", { prompt: prompt.name, outcome: "ok" });
-      return json({ text });
-    } catch {
-      logEvent("prompt_get", { prompt: prompt.name, outcome: "error" });
-      return json({ error: "internal" }, 502);
     }
   };
 }

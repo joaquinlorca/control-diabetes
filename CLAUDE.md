@@ -1,6 +1,6 @@
 # CLAUDE.md — control-diabetes
 
-Servidor **MCP remoto** para personas con diabetes que usan la Medtronic MiniMed 780G. Conecta sus datos de CareLink con Claude (incluido Claude Duet, para avisos proactivos). **No hay web de producto ni LLM propio** (ADR-0012); la única web es una mini web para login y consentimiento OAuth. La única excepción es la demo pública `/probar`, que usa solo datos sintéticos de una persona ficticia (ADR-0022). Fase actual: personal (un único usuario de prueba).
+Servidor **MCP remoto** para personas con diabetes que usan la Medtronic MiniMed 780G. Conecta sus datos de CareLink con Claude (incluido Claude Duet, para avisos proactivos). **No hay web de producto ni LLM propio** (ADR-0012); la web es una landing informativa (ADR-0023) más las páginas de login y consentimiento OAuth. La única excepción es la demo pública `/probar`, que usa solo datos sintéticos de una persona ficticia (ADR-0022). Fase actual: personal (un único usuario de prueba).
 
 - Plan: `docs/PLAN.md`
 - Decisiones: `docs/adr/`
@@ -27,7 +27,7 @@ Servidor **MCP remoto** para personas con diabetes que usan la Medtronic MiniMed
 
 ## Arquitectura (resumen)
 
-- `apps/mcp`: Next.js mínimo. Incluye `/api/mcp` (`mcp-handler` 2.x), `/login`, `/oauth/consent`, `/conexiones` y `.well-known/*`. No hay dashboard ni chat para usuarios. `/probar` es una demo pública: corre el mismo registro de tools sobre `SyntheticDataSource` con un LLM externo (Gemini por defecto, o Anthropic), con 10 preguntas por IP al día y 200 en total (`private.playground_usage`, solo hashes de IP con sal). Los admins (`ADMIN_USER_IDS`) no tienen límite (ADR-0022, `apps/mcp/README.md`).
+- `apps/mcp`: Next.js con Tailwind v4. Incluye la landing `/`, `/terminos`, `/api/mcp` (`mcp-handler` 2.x), `/login`, `/oauth/consent`, `/conexiones` y `.well-known/*` (ADR-0023). No hay dashboard ni chat sobre datos reales. `/probar` es una demo pública: corre el mismo registro de tools sobre `SyntheticDataSource` con un LLM externo (Gemini por defecto, o Anthropic), con 10 preguntas por IP al día y 200 en total (`private.playground_usage`, solo hashes de IP con sal). Los admins (`ADMIN_USER_IDS`) no tienen límite (ADR-0022, `apps/mcp/README.md`).
 - `apps/worker`: Python (uv, FastAPI). Expone `/sync` y `/admin/link`, protegidos con HMAC, y tiene el cliente CareLink vendorizado en `apps/worker/carelink/` (ver `UPSTREAM.md`). Lo dispara pg_cron mediante pg_net, solo cuando a algún vínculo le toca sincronizar.
 - `packages/analytics`: la **única** implementación de las métricas que calculamos nosotros (ventanas de varios días, GMI, CV, eventos, AGP, patrones, respuesta a comidas, stats de la 780G y highlights). Si CareLink ya entrega una métrica para la ventana pedida, se usa la de CareLink y no se recalcula (ADR-0015). Son funciones puras, deterministas y con tests.
 - `packages/db`: migraciones de Supabase (fuente de verdad del esquema) y tipos generados.

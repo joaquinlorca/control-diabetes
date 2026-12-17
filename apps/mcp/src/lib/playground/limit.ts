@@ -11,6 +11,9 @@ import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@cd/db";
 import { supabaseEnv } from "@/lib/env";
 
+/** Questions per IP per day; must match c_ip_limit in `public.playground_take` (shown in the UI). */
+export const DAILY_QUESTION_LIMIT = 10;
+
 export interface TakeResult {
   allowed: boolean;
   /** Why it was refused: this IP's daily limit, or the demo's daily total. */

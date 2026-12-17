@@ -16,8 +16,8 @@
 
 **Opción 3, pública**, en `/probar`, con estos límites, que no son negociables:
 
-- **Solo datos sintéticos.** Las tools y los prompts corren sobre `SyntheticDataSource` (`packages/tools/src/synthetic.ts`): 90 días inventados y deterministas de una persona ficticia, con el mismo contrato `DataSource` que `SupabaseDataSource`. **La demo nunca lee una cuenta real**, ni siquiera la del admin, y ningún dato real llega a ningún proveedor de LLM. `touch()` no pide syncs.
-- **Mismo código que `/api/mcp`.** Usa `TOOLS`, `executeTool`, `PROMPTS` y `SERVER_INSTRUCTIONS` de `packages/tools`. Solo cambia la fuente de datos. Hay un test que compara las descripciones y los schemas que ve el modelo con los que publica `tools/list`.
+- **Solo datos sintéticos.** Las tools corren sobre `SyntheticDataSource` (`packages/tools/src/synthetic.ts`): 90 días inventados y deterministas de una persona ficticia, con el mismo contrato `DataSource` que `SupabaseDataSource`. **La demo nunca lee una cuenta real**, ni siquiera la del admin, y ningún dato real llega a ningún proveedor de LLM. `touch()` no pide syncs.
+- **Mismo código que `/api/mcp`.** Usa `TOOLS`, `executeTool` y `SERVER_INSTRUCTIONS` de `packages/tools`. Solo cambia la fuente de datos. Hay un test que compara las descripciones y los schemas que ve el modelo con los que publica `tools/list`.
 - **Límite de preguntas.** Cada llamada al chat cuenta como una pregunta (también las continuaciones tras confirmar una escritura, porque el historial viene del navegador). Hay un máximo de **10 por IP y por día (UTC)** y de **200 por día en total**, para proteger la cuota gratis del proveedor. Los límites viven en la función `public.playground_take` (migración `20261216195306_playground_usage.sql`), no en sus argumentos. Una pregunta rechazada no cuenta. Si el modelo falla después de contarla (por ejemplo, un 503 de Gemini), sí cuenta: devolverla exigiría una RPC que cualquiera podría llamar.
 - **La IP nunca se guarda.** `apps/mcp` calcula `HMAC-SHA256(PLAYGROUND_IP_SALT, día UTC | IP)`, y la base solo ve ese hash, que no se puede revertir ni enlazar entre días. Las filas de `private.playground_usage` se borran a los 2 días. Sin `PLAYGROUND_IP_SALT`, la demo queda cerrada para todos menos el admin (falla cerrada), y también falla cerrada si la base no responde.
 - **Admins sin límite.** Si hay sesión de Supabase y el `user.id` está en `ADMIN_USER_IDS`, no se cuenta. Es la forma de probar los previews sin gastar el cupo.
@@ -25,14 +25,14 @@
 - **Superficie acotada.** El texto tiene un máximo de 2.000 caracteres, el historial un máximo de 80 mensajes y el body un máximo de 300 KB. Cada turno hace como máximo 12 llamadas al modelo.
 - **Fidelidad, y sus diferencias conocidas:**
   - El system prompt incluye las instrucciones del servidor tal cual, más un preámbulo corto y la fecha. No es el de Claude.ai, que no es público.
-  - Los prompts MCP se insertan como mensaje del usuario, igual que en Claude.ai.
+  - Los prompts MCP no están en la demo: la UI ofrece tres preguntas cortas de ejemplo, que se envían como cualquier mensaje.
   - Las tools que no son de solo lectura piden **Permitir / Rechazar**, como Claude.ai.
   - La RLS, las consultas reales y el sync bajo demanda **no** se prueban aquí. Para eso están los tests de integración.
   - Las escrituras (anotaciones, desde la Etapa 3) viven solo durante el request.
   - **El modelo no es Claude por defecto.** Para no pagar, el proveedor por defecto es **Gemini** (`gemini-flash-lite-latest`, tier gratis, elegido por latencia) cuando existe `GEMINI_API_KEY`. Valida el contrato, pero no muestra cómo elige y usa las tools Claude. Con `PLAYGROUND_PROVIDER=anthropic` y `ANTHROPIC_API_KEY` se usa Claude, que es de pago.
 - **Privacidad (principio 4 y Ley 21.719):**
   - No se persisten conversaciones: el historial vive en la pestaña y se reenvía en cada request.
-  - No se loguea contenido, IPs, hashes ni tokens. Los eventos son `tool_call`, `prompt_get`, `playground_turn` y `playground_limit`, solo con el resultado, la duración y un código.
+  - No se loguea contenido, IPs, hashes ni tokens. Los eventos son `tool_call`, `playground_turn` y `playground_limit`, solo con el resultado, la duración y un código.
   - La página avisa que los datos son ficticios, que no hay que escribir datos personales ni de salud, y que las preguntas las procesa un proveedor externo según sus términos.
 - **Términos de la Gemini API** (verificados el 2026-12-16, vigentes desde el 2026-03-23, en aistudio.google.com/docs/terms):
   - En el tier gratis, Google usa lo enviado para mejorar sus productos, y lo pueden leer revisores humanos. Pide no enviar información sensible ni personal. La página lo avisa.

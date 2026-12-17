@@ -1,5 +1,7 @@
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { PageShell } from "@/components/page-shell";
+import { btnPrimary, card, input, noticeError, noticeOk } from "@/components/ui";
 import { NEXT_COOKIE, safeNext, withNext } from "@/lib/next-path";
 import { supabaseServer } from "@/lib/supabase/server";
 
@@ -42,26 +44,46 @@ export default async function Login({
   const params = await searchParams;
   const next = safeNext(params.next);
   return (
-    <main>
-      <h1>Iniciar sesión</h1>
-      {next?.startsWith("/oauth/consent") ? (
-        <p>Para conectar Claude con tus datos, primero entra con tu correo.</p>
-      ) : null}
+    <PageShell
+      eyebrow="Cuenta"
+      title="Iniciar sesión"
+      intro={
+        next?.startsWith("/oauth/consent")
+          ? "Para conectar Claude con tus datos, primero entra con tu correo."
+          : "Te enviamos un enlace a tu correo. Sin contraseñas."
+      }
+    >
       {params.sent ? (
-        <p>
+        <div className={noticeOk}>
           Si tu correo tiene una cuenta, te llegará un enlace para entrar. Ábrelo en este mismo
           navegador.
-        </p>
+        </div>
       ) : (
-        <form action={sendLink}>
-          <label htmlFor="email">Correo</label>
-          <br />
-          <input id="email" name="email" type="email" required autoComplete="email" />{" "}
+        <form action={sendLink} className={`${card} space-y-4 p-6`}>
+          <div className="space-y-2">
+            <label htmlFor="email" className="text-sm font-medium">
+              Correo
+            </label>
+            <input
+              id="email"
+              name="email"
+              type="email"
+              required
+              autoComplete="email"
+              placeholder="tu@correo.com"
+              className={input}
+            />
+          </div>
           <input type="hidden" name="next" value={next ?? ""} />
-          <button type="submit">Enviarme un enlace</button>
-          {params.e ? <p>Escribe tu correo.</p> : null}
+          <button type="submit" className={`${btnPrimary} w-full`}>
+            Enviarme un enlace
+          </button>
+          {params.e ? <p className={noticeError}>Escribe tu correo.</p> : null}
+          <p className="text-xs text-faint">
+            Por ahora solo pueden entrar cuentas creadas por el administrador.
+          </p>
         </form>
       )}
-    </main>
+    </PageShell>
   );
 }
