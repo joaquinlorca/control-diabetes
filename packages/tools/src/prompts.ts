@@ -1,6 +1,8 @@
 /**
- * MCP prompts in Spanish (ADR-0007). They only orchestrate read-only tools and
- * restate the product limits: no dose or settings advice, no alarm tone.
+ * MCP prompts in Spanish (ADR-0007). They orchestrate the tools (read-only
+ * over the pump; the only writes are the user's own annotations) and restate
+ * the product limits: no dose or settings advice, no alarm tone. Carb grams
+ * are allowed (ADR-0020).
  */
 
 import { addDays, localDate } from "@cd/analytics";
@@ -16,7 +18,8 @@ export interface PromptDefinition<A extends z.ZodObject = z.ZodObject> {
 }
 
 const LIMITS =
-  "Límites: no sugieras dosis, bolos, ratios, objetivos ni cambios en la configuración de la bomba, aunque te lo pida. " +
+  "Límites: no sugieras dosis, unidades de insulina, bolos, ratios, factor de sensibilidad, objetivos ni cambios en la configuración de la bomba, aunque te lo pida. " +
+  "Sí puedes sugerir gramos de carbohidratos para ingresar en la bomba. " +
   "Si algo merece atención, conviértelo en una pregunta para mi equipo médico. Usa un tono tranquilo y sin culpa; esto no es un sistema de alertas. " +
   "Menciona si los datos son parciales (coverage) o antiguos (freshness), y de dónde viene cada métrica (CareLink o calculada).";
 
@@ -80,9 +83,34 @@ export const prepareForDoctor: PromptDefinition<
     const days = args.dias ?? "14";
     return [
       `Prepárame para mi próxima consulta con un resumen de los últimos ${days} días.`,
-      `Usa get_glucose_summary (period=${days}d), find_events (period=${days}d), get_smartguard_stats (period=${days}d) y get_insulin_breakdown (period=${days}d).`,
-      "Arma: 1) un resumen de una página con las métricas clave (TIR, TBR, TAR, GMI, CV, cobertura) y su origen; 2) los patrones observados (por ejemplo, horas con más hipos o hipers), con prudencia si hay pocos datos; 3) una lista de preguntas concretas para mi equipo médico.",
+      `Usa get_glucose_summary (period=${days}d), get_agp (period=${days}d), find_events (period=${days}d), find_patterns (period=${days === "14" ? "30" : days}d), get_smartguard_stats (period=${days}d), get_insulin_breakdown (period=${days}d), get_weekly_report, list_annotations (period=${days}d) y find_unannounced_rises (period=${days}d).`,
+      "Arma: 1) un resumen de una página con las métricas clave (TIR, TBR, TAR, GMI, CV, cobertura) y su origen; 2) la forma típica del día según el AGP; 3) los patrones con status pattern (con su n; omite o marca como sin datos suficientes los demás); 4) comidas o subidas sin marcador que valga la pena comentar; 5) una lista de preguntas concretas para mi equipo médico.",
       "Las preguntas son para que el equipo médico decida: nunca propongas tú cambios de dosis ni de configuración.",
+      "Al final, ofréceme el resumen como documento o PDF para llevar a la consulta.",
+      LIMITS,
+    ].join("\n\n");
+  },
+};
+
+export const aboutToEat: PromptDefinition<z.ZodObject<{ comida: z.ZodString }>> = {
+  name: "voy_a_comer",
+  title: "Voy a comer…",
+  description:
+    "Estima los gramos de carbohidratos de una comida, revisa cómo te fue antes con comidas parecidas y ofrece anotarla.",
+  argsSchema: z.object({
+    comida: z
+      .string()
+      .min(2)
+      .max(200)
+      .describe('Qué vas a comer, por ejemplo "5 pedazos de pizza".'),
+  }),
+  async build(args) {
+    return [
+      `Voy a comer: ${args.comida}.`,
+      "1) Estima los gramos de carbohidratos de esta comida (si te mando una foto, úsala) y dime si es alta en grasa o proteína.",
+      `2) Usa find_similar_meals con query = la comida principal (por ejemplo "pizza"), planned_carbs_g = tu estimación y high_fat_protein si corresponde. Cuéntame cómo me fue las veces anteriores (gramos, momento del bolo, pico, tiempo en volver al rango, autocorrecciones e hipos) y sigue su carb_adjustment, diciendo n y citando sus sources.`,
+      "3) Ofrece anotar la comida con annotate_meal (descripción, hora, gramos estimados y high_fat_protein) para poder compararla la próxima vez.",
+      "Si closing_disclaimer no es null, termina tu respuesta con ese texto, una sola vez.",
       LIMITS,
     ].join("\n\n");
   },
@@ -92,4 +120,5 @@ export const PROMPTS: readonly PromptDefinition[] = [
   howWasMyDay,
   compareWeeks,
   prepareForDoctor,
+  aboutToEat,
 ] as unknown as readonly PromptDefinition[];

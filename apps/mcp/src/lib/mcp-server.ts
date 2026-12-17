@@ -6,10 +6,10 @@
 import type { McpServer, ServerContext } from "@modelcontextprotocol/server";
 import {
   PROMPTS,
-  READ_ONLY_ANNOTATIONS,
   SupabaseDataSource,
   TOOLS,
   ToolInputError,
+  annotationsOf,
   executeTool,
   userClient,
   type ToolContext,
@@ -19,6 +19,8 @@ import { logEvent } from "@/lib/log";
 
 const GENERIC_ERROR =
   "No se pudieron leer los datos en este momento. Intenta de nuevo en unos minutos.";
+const WRITE_ERROR =
+  "No se pudo guardar la anotación en este momento. Intenta de nuevo en unos minutos.";
 
 function contextFor(ctx: ServerContext): ToolContext | null {
   const token = ctx.http?.authInfo?.token;
@@ -40,8 +42,9 @@ export function errorCode(e: unknown): string {
 }
 
 /** What the LLM sees when a tool fails: never internal details. */
-export function toolErrorText(e: unknown): string {
-  return e instanceof ToolInputError ? e.message : GENERIC_ERROR;
+export function toolErrorText(e: unknown, tool: (typeof TOOLS)[number]): string {
+  if (e instanceof ToolInputError) return e.message;
+  return annotationsOf(tool).readOnlyHint ? GENERIC_ERROR : WRITE_ERROR;
 }
 
 export function registerAll(server: McpServer): void {
@@ -54,7 +57,7 @@ export function registerAll(server: McpServer): void {
         // zod 4 schemas are Standard Schemas with JSON Schema support.
         inputSchema: tool.inputSchema as never,
         outputSchema: tool.outputSchema as never,
-        annotations: { title: tool.title, ...READ_ONLY_ANNOTATIONS },
+        annotations: { title: tool.title, ...annotationsOf(tool) },
       },
       (async (args: unknown, ctx: ServerContext) => {
         const started = Date.now();
@@ -78,7 +81,7 @@ export function registerAll(server: McpServer): void {
             error_code: code,
             duration_ms: Date.now() - started,
           });
-          return { isError: true, content: [{ type: "text", text: toolErrorText(e) }] };
+          return { isError: true, content: [{ type: "text", text: toolErrorText(e, tool) }] };
         }
       }) as never,
     );

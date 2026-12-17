@@ -716,6 +716,12 @@
         "type": "timestamptz",
         "nullable": false,
         "has_default": true
+      },
+      {
+        "name": "high_fat_protein",
+        "type": "bool",
+        "nullable": true,
+        "has_default": false
       }
     ]
   },

@@ -3,7 +3,13 @@
  * No network, no real data (synthetic values only).
  */
 
-import { SERVER_INSTRUCTIONS, TOOLS, type ToolContext, type ToolDefinition } from "@cd/tools";
+import {
+  READ_ONLY_ANNOTATIONS,
+  SERVER_INSTRUCTIONS,
+  TOOLS,
+  type ToolContext,
+  type ToolDefinition,
+} from "@cd/tools";
 import { createMcpHandler } from "mcp-handler";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
@@ -113,7 +119,9 @@ describe("runTurn", () => {
   });
 
   it("stops before a write tool and waits for confirmation", async () => {
-    const write = fakeTool("write_it", { annotations: { readOnlyHint: false } });
+    const write = fakeTool("write_it", {
+      annotations: { ...READ_ONLY_ANNOTATIONS, readOnlyHint: false },
+    });
     const { provider } = scripted([{ stop: "tool_use", content: [toolUse("w1", "write_it")] }]);
     const r = await runTurn([], "anota", {}, deps([write.tool], provider));
     expect(r.stop).toBe("awaiting_confirmation");
@@ -122,7 +130,9 @@ describe("runTurn", () => {
   });
 
   it("runs the write tool only when approved", async () => {
-    const write = fakeTool("write_it", { annotations: { readOnlyHint: false } });
+    const write = fakeTool("write_it", {
+      annotations: { ...READ_ONLY_ANNOTATIONS, readOnlyHint: false },
+    });
     const history = [
       { role: "user", content: "anota" },
       { role: "assistant", content: [toolUse("w1", "write_it")] },
@@ -134,7 +144,9 @@ describe("runTurn", () => {
   });
 
   it("tells the model when the admin rejects a write", async () => {
-    const write = fakeTool("write_it", { annotations: { readOnlyHint: false } });
+    const write = fakeTool("write_it", {
+      annotations: { ...READ_ONLY_ANNOTATIONS, readOnlyHint: false },
+    });
     const history = [
       { role: "user", content: "anota" },
       { role: "assistant", content: [toolUse("w1", "write_it")] },
@@ -207,9 +219,11 @@ describe("runTurn", () => {
 });
 
 describe("fidelity with /api/mcp", () => {
-  it("every registry tool is read-only on main, so none needs confirmation", () => {
-    // Etapa 3 adds annotation tools: the playground then asks for confirmation.
-    for (const t of TOOLS) expect(needsConfirmation(t), t.name).toBe(false);
+  it("asks for confirmation exactly for the annotation writes (ADR-0013)", () => {
+    const writes = TOOLS.filter((t) => needsConfirmation(t))
+      .map((t) => t.name)
+      .sort();
+    expect(writes).toEqual(["add_context_tag", "annotate_meal", "delete_annotation"]);
   });
 
   it("sends the registry descriptions and the same input schemas the MCP server lists", async () => {
@@ -249,5 +263,13 @@ describe("fidelity with /api/mcp", () => {
     const sys = systemPrompt(new Date("2026-12-16T12:00:00Z"));
     expect(sys).toContain(SERVER_INSTRUCTIONS);
     expect(sys).toContain("2026-12-16");
+  });
+});
+
+describe("systemPrompt", () => {
+  it("gives the model the synthetic person's local time, not only UTC", () => {
+    const text = systemPrompt(new Date(Date.UTC(2026, 11, 17, 3, 55)));
+    expect(text).toContain("2026-12-17 00:55");
+    expect(text).toContain("America/Santiago");
   });
 });

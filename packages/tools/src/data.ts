@@ -4,7 +4,15 @@
  * All timestamps are epoch ms (UTC).
  */
 
-import type { DeviceEvent, InsulinEvent, PumpSnapshot, Reading } from "@cd/analytics";
+import type {
+  DeviceEvent,
+  InsulinEvent,
+  MealAnnotation,
+  PumpSnapshot,
+  Reading,
+  StatusSample,
+} from "@cd/analytics";
+import type { CONTEXT_TAG_KINDS } from "@cd/schemas";
 
 export type SyncStatus =
   "pending" | "ok" | "error" | "needs_relogin" | "revoked" | "paused" | "unknown";
@@ -52,6 +60,50 @@ export interface Meal {
   carbsG: number;
 }
 
+export type ContextTagKind = (typeof CONTEXT_TAG_KINDS)[number];
+
+export interface ContextTag {
+  ref: string;
+  kind: ContextTagKind;
+  startAt: number;
+  endAt: number | null;
+  note: string | null;
+}
+
+export interface NewMealAnnotation {
+  ts: number;
+  description: string;
+  carbsEstimateG: number | null;
+  highFatProtein: boolean | null;
+  source: "user" | "claude_vision";
+}
+
+export interface NewContextTag {
+  kind: ContextTagKind;
+  startAt: number;
+  endAt: number | null;
+  note: string | null;
+}
+
+export type DeleteResult = "deleted" | "not_found" | "ambiguous";
+
+/**
+ * Short, non-identifying handle of a user's own annotation (ADR-0013):
+ * "m-" (meal) or "t-" (context tag) + the first 8 hex digits of its UUID.
+ * Full UUIDs never reach the LLM (CLAUDE.md principle 7).
+ */
+export function annotationRef(kind: "meal" | "context_tag", uuid: string): string {
+  return `${kind === "meal" ? "m" : "t"}-${uuid.slice(0, 8).toLowerCase()}`;
+}
+
+export function parseAnnotationRef(
+  ref: string,
+): { kind: "meal" | "context_tag"; prefix: string } | null {
+  const m = /^([mt])-([0-9a-f]{8})$/.exec(ref);
+  if (!m) return null;
+  return { kind: m[1] === "m" ? "meal" : "context_tag", prefix: m[2]! }; // eslint-disable-line @typescript-eslint/no-non-null-assertion
+}
+
 export interface TouchResult {
   requested: boolean;
 }
@@ -72,4 +124,14 @@ export interface DataSource {
   snapshots(start: number, end: number): Promise<PumpSnapshot[]>;
   latestSnapshot(): Promise<StatusSnapshot | null>;
   latestCarelinkMetrics(): Promise<CarelinkMetrics | null>;
+  /** Sensor life and reservoir samples (pattern inference, ⚠️ not verified). */
+  statusHistory(start: number, end: number): Promise<StatusSample[]>;
+
+  // Annotations (ADR-0013): the only writes, always on the caller's own rows.
+  mealAnnotations(start: number, end: number): Promise<MealAnnotation[]>;
+  /** Tags overlapping [start, end). */
+  contextTags(start: number, end: number): Promise<ContextTag[]>;
+  insertMealAnnotation(a: NewMealAnnotation): Promise<string>;
+  insertContextTag(t: NewContextTag): Promise<string>;
+  deleteAnnotation(ref: string): Promise<DeleteResult>;
 }

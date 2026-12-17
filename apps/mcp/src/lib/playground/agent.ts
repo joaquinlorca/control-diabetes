@@ -66,8 +66,20 @@ const PREAMBLE =
   "La persona conectó el conector MCP «control-diabetes» y puedes usar sus herramientas. " +
   "Estas son las instrucciones que publica ese servidor MCP:";
 
+/** Time zone of the synthetic person (SyntheticDataSource profile). */
+const DEMO_TZ = "America/Santiago";
+
 export function systemPrompt(now: Date): string {
-  return `${PREAMBLE}\n\n${SERVER_INSTRUCTIONS}\n\nFecha y hora actual (UTC): ${now.toISOString()}`;
+  const local = new Intl.DateTimeFormat("sv-SE", {
+    timeZone: DEMO_TZ,
+    dateStyle: "short",
+    timeStyle: "short",
+  }).format(now);
+  return (
+    `${PREAMBLE}\n\n${SERVER_INSTRUCTIONS}\n\n` +
+    `Fecha y hora actual: ${local} en la hora local de la persona (${DEMO_TZ}); ` +
+    `${now.toISOString()} en UTC.`
+  );
 }
 
 export type Decisions = Record<string, "approve" | "reject">;
@@ -112,7 +124,7 @@ async function runOne(call: ToolCall, deps: TurnDeps, decisions: Decisions): Pro
       error_code: errorCode(e),
       duration_ms: Date.now() - started,
     });
-    return { ...base, content: toolErrorText(e), isError: true };
+    return { ...base, content: toolErrorText(e, tool), isError: true };
   }
 }
 

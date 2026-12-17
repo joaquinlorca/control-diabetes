@@ -11,6 +11,13 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
+  addContextTag,
+  annotateMeal,
+  deleteAnnotation,
+  listAnnotations,
+} from "../annotation-tools";
+import { findSimilarMealsTool } from "../meal-tools";
+import {
   executeTool,
   findEventsTool,
   getCurrentStatus,
@@ -102,6 +109,52 @@ describe.skipIf(!enabled)("RLS through the tools (local Supabase)", () => {
     expect(status.glucose.mg_dl).toBe(111);
     // A has no CareLink link: no sync can be forced for it.
     expect(status.freshness.sync_requested).toBe(false);
+  });
+
+  it("annotations: each user writes, lists and deletes only their own", async () => {
+    const [a, b] = users;
+    if (!a || !b) throw new Error("seed missing");
+    const meal = (await executeTool(
+      annotateMeal,
+      { description: "pizza sintética", carbs_estimate_g: 80 },
+      ctxAs(a.token),
+    )) as Out;
+    expect(meal.annotation_ref).toMatch(/^m-[0-9a-f]{8}$/);
+    const tag = (await executeTool(addContextTag, { kind: "exercise" }, ctxAs(a.token))) as Out;
+    expect(tag.annotation_ref).toMatch(/^t-[0-9a-f]{8}$/);
+
+    const listA = (await executeTool(listAnnotations, {}, ctxAs(a.token))) as Out;
+    expect(listA.meals.map((m: Out) => m.annotation_ref)).toEqual([meal.annotation_ref]);
+    expect(listA.context_tags).toHaveLength(1);
+    const listB = (await executeTool(listAnnotations, {}, ctxAs(b.token))) as Out;
+    expect(listB.meals).toEqual([]);
+    expect(listB.context_tags).toEqual([]);
+    const simB = (await executeTool(
+      findSimilarMealsTool,
+      { query: "pizza" },
+      ctxAs(b.token),
+    )) as Out;
+    expect(simB.matches).toEqual([]);
+
+    // B cannot delete A's annotation, even knowing its ref.
+    const byB = (await executeTool(
+      deleteAnnotation,
+      { annotation_ref: meal.annotation_ref },
+      ctxAs(b.token),
+    )) as Out;
+    expect(byB.deleted).toBe(false);
+    const byA = (await executeTool(
+      deleteAnnotation,
+      { annotation_ref: meal.annotation_ref },
+      ctxAs(a.token),
+    )) as Out;
+    expect(byA.deleted).toBe(true);
+    const tagDel = (await executeTool(
+      deleteAnnotation,
+      { annotation_ref: tag.annotation_ref },
+      ctxAs(a.token),
+    )) as Out;
+    expect(tagDel.deleted).toBe(true);
   });
 
   it("a forged or missing token reads nothing", async () => {

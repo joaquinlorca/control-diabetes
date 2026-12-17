@@ -13,17 +13,25 @@ import {
   MINUTE_MS,
   type DeviceEvent,
   type InsulinEvent,
+  type MealAnnotation,
   type PumpSnapshot,
   type Reading,
+  type StatusSample,
 } from "@cd/analytics";
-import type {
-  CarelinkMetrics,
-  DataSource,
-  Meal,
-  Profile,
-  StatusSnapshot,
-  SyncInfo,
-  TouchResult,
+import {
+  annotationRef,
+  parseAnnotationRef,
+  type CarelinkMetrics,
+  type ContextTag,
+  type DataSource,
+  type DeleteResult,
+  type Meal,
+  type NewContextTag,
+  type NewMealAnnotation,
+  type Profile,
+  type StatusSnapshot,
+  type SyncInfo,
+  type TouchResult,
 } from "./data";
 
 const STEP = 5 * MINUTE_MS;
@@ -108,11 +116,32 @@ function glucoseAt(ts: number): number | null {
   return Math.max(40, Math.min(400, Math.round(g)));
 }
 
+/** Some dinners come with a note, as a person would log them. */
+const DINNER_NOTES: readonly { description: string; highFatProtein: boolean }[] = [
+  { description: "Pizza con amigos", highFatProtein: true },
+  { description: "Pastas con salsa de tomate", highFatProtein: false },
+  { description: "Asado con ensalada y pan", highFatProtein: true },
+  { description: "Sushi", highFatProtein: false },
+];
+
+/** Deterministic 8-hex-digit id prefix (refs only need those, ADR-0013). */
+function fakeUuid(...xs: number[]): string {
+  const hex = Math.floor(hash01(...xs) * 0xffffffff)
+    .toString(16)
+    .padStart(8, "0");
+  return `${hex}-0000-4000-8000-000000000000`;
+}
+
 const TRENDS = ["DOWN_DOUBLE", "DOWN", "NONE", "UP", "UP_DOUBLE"] as const;
 
 export class SyntheticDataSource implements DataSource {
   readonly #now: number;
   readonly #first: number;
+  /** Annotations written during this request only: nothing is ever stored. */
+  readonly #addedMeals: MealAnnotation[] = [];
+  readonly #addedTags: ContextTag[] = [];
+  readonly #deleted = new Set<string>();
+  #seq = 0;
 
   /** @param now current time (epoch ms) @param days history length kept by the fake service */
   constructor(now: number, days = 90) {
@@ -261,5 +290,89 @@ export class SyntheticDataSource implements DataSource {
       belowPct: pct((r) => r.mgDl < 70),
       abovePct: pct((r) => r.mgDl > 180),
     };
+  }
+
+  async statusHistory(start: number, end: number): Promise<StatusSample[]> {
+    const out: StatusSample[] = [];
+    const from = Math.max(Math.ceil(start / HOUR) * HOUR, this.#first);
+    for (let t = from; t < Math.min(end, this.#now + 1); t += HOUR) {
+      // Sensor changed every 7 days, reservoir refilled every 3 days.
+      const sensorAge = (t - this.#first) % (7 * DAY);
+      const resAge = (t - this.#first) % (3 * DAY);
+      out.push({
+        capturedAt: t,
+        sensorRemainingMin: Math.round((7 * DAY - sensorAge) / MINUTE_MS),
+        reservoirUnits: Math.max(5, Math.round(180 - (resAge / DAY) * 52)),
+      });
+    }
+    return out;
+  }
+
+  async mealAnnotations(start: number, end: number): Promise<MealAnnotation[]> {
+    const seeded: MealAnnotation[] = [];
+    for (const m of this.#mealsIn(start, end)) {
+      const hour = (m.ts - localDayStart(m.ts)) / HOUR;
+      if (hour < 18 || hash01(m.ts, 30) >= 0.35) continue;
+      const note = DINNER_NOTES[Math.floor(hash01(m.ts, 31) * DINNER_NOTES.length)];
+      if (!note) continue;
+      seeded.push({
+        ref: annotationRef("meal", fakeUuid(m.ts, 32)),
+        ts: m.ts,
+        description: note.description,
+        carbsEstimateG: m.carbsG,
+        highFatProtein: note.highFatProtein,
+        source: "user",
+      });
+    }
+    return [...seeded, ...this.#addedMeals]
+      .filter((a) => a.ts >= start && a.ts < end && !this.#deleted.has(a.ref))
+      .sort((a, b) => a.ts - b.ts);
+  }
+
+  async contextTags(start: number, end: number): Promise<ContextTag[]> {
+    const seeded: ContextTag[] = [];
+    for (let day = localDayStart(Math.max(start, this.#first)); day < end; day += DAY) {
+      if (hash01(Math.round(day / DAY), 40) >= 0.25) continue;
+      const startAt = day + 18.5 * HOUR;
+      if (startAt > this.#now) continue;
+      seeded.push({
+        ref: annotationRef("context_tag", fakeUuid(day, 41)),
+        kind: "exercise",
+        startAt,
+        endAt: startAt + HOUR,
+        note: "Trote",
+      });
+    }
+    return [...seeded, ...this.#addedTags].filter(
+      (t) => t.startAt < end && (t.endAt ?? t.startAt) >= start && !this.#deleted.has(t.ref),
+    );
+  }
+
+  async insertMealAnnotation(a: NewMealAnnotation): Promise<string> {
+    const ref = annotationRef("meal", fakeUuid(this.#now, 50, ++this.#seq));
+    this.#addedMeals.push({ ref, ...a });
+    return ref;
+  }
+
+  async insertContextTag(t: NewContextTag): Promise<string> {
+    const ref = annotationRef("context_tag", fakeUuid(this.#now, 51, ++this.#seq));
+    this.#addedTags.push({ ref, ...t });
+    return ref;
+  }
+
+  async deleteAnnotation(ref: string): Promise<DeleteResult> {
+    const p = parseAnnotationRef(ref);
+    if (!p || this.#deleted.has(ref)) return "not_found";
+    // Added annotations may be timed at "now" or later; seeded ones are in the history.
+    const window = [this.#first, this.#now + 1] as const;
+    const exists =
+      p.kind === "meal"
+        ? this.#addedMeals.some((a) => a.ref === ref) ||
+          (await this.mealAnnotations(...window)).some((a) => a.ref === ref)
+        : this.#addedTags.some((t) => t.ref === ref) ||
+          (await this.contextTags(...window)).some((t) => t.ref === ref);
+    if (!exists) return "not_found";
+    this.#deleted.add(ref);
+    return "deleted";
   }
 }
