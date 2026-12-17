@@ -1,4 +1,5 @@
-"""Shared helpers for the CareLink spike (throwaway code, not product)."""
+"""Shared helpers for the CareLink admin scripts (login, probe, watch). Not product code."""
+
 from __future__ import annotations
 
 import base64
@@ -31,7 +32,7 @@ def jwt_claims(token: str) -> dict:
         part = token.split(".")[1]
         part += "=" * (-len(part) % 4)
         return json.loads(base64.urlsafe_b64decode(part))
-    except Exception:
+    except Exception:  # noqa: BLE001 - any malformed token just yields no claims
         return {}
 
 

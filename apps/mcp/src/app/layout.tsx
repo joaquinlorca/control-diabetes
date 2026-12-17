@@ -7,7 +7,7 @@ const sans = Geist({ subsets: ["latin"], variable: "--font-geist-sans" });
 const mono = Geist_Mono({ subsets: ["latin"], variable: "--font-geist-mono" });
 
 export const metadata: Metadata = {
-  title: "control-diabetes · Tus datos de CareLink en Claude",
+  title: "Glico · Tus datos de CareLink en Claude",
   description:
     "Conector MCP de solo lectura que lleva tus datos de la MiniMed 780G a Claude. Pregunta por tu glucosa en lenguaje simple.",
   robots: { index: false, follow: false },

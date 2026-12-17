@@ -9,7 +9,6 @@ export default tseslint.config(
       "**/dist/**",
       "**/.turbo/**",
       "apps/worker/**",
-      "spikes/**",
       "packages/db/src/database.types.ts",
       "**/next-env.d.ts",
     ],

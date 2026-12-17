@@ -23,7 +23,7 @@ El protocolo, sin cambios de comportamiento hacia CareLink:
 4. **Errores tipados sin contenido:** `TransientError` (red o 5xx), `RefreshRefused`, `AuthError` (401/403 en llamadas de datos) y `ProtocolError`. Los mensajes nunca incluyen tokens ni cuerpos de respuesta.
 5. **httpx con timeouts** en vez de `requests` sin timeout. El upstream además mutaba el dict global `COMMON_HEADERS` (agregaba el `Authorization` al global); aquí cada llamada arma sus propios headers.
 6. **Varios pacientes:** `get_patients()` devuelve la lista completa; el upstream usa solo el primero.
-7. No se vendoriza `carelink_carepartner_api_login.py` (el login con navegador): el login lo hace el admin con `spikes/carelink/login.py`.
+7. No se vendoriza `carelink_carepartner_api_login.py` (el login con navegador): el login lo hace el admin con `apps/worker/scripts/login.py`.
 
 ## Cómo seguir al upstream
 

@@ -23,3 +23,17 @@
   - después de cada renovación, el worker re-cifra y guarda el token nuevo **antes** de seguir con el sync; si no lo guarda, la próxima renovación falla;
   - la escritura es condicional sobre una columna `version` (compare-and-swap), y un lock por cuenta impide que dos syncs renueven a la vez;
   - si la renovación es rechazada, la credencial pasa a `needs_relogin` y no se reintenta.
+
+## Operación: secretos del worker
+
+Los secretos se generan y se cargan **en la terminal del admin**, nunca a través de un agente ni en el repo, y sin imprimir valores (por ejemplo, `openssl rand` redirigido a un archivo `chmod 600` fuera del repo y `vercel env add <NOMBRE> production --sensitive < archivo`).
+
+| Secreto | Dónde vive |
+|---|---|
+| `KEK_V1` (32 bytes en base64) y `KEK_CURRENT_VERSION` | Proyecto Vercel `worker`, más una copia fuera de línea en el gestor de contraseñas: sin ella no se pueden descifrar los tokens guardados. |
+| `SYNC_HMAC_SECRET` | Proyecto Vercel `worker` y Supabase Vault (`sync_hmac_secret`, lo usa pg_cron para firmar `/sync`). |
+| `ADMIN_HMAC_SECRET` | Proyecto Vercel `worker`. Lo pide `apps/worker/scripts/link_account.py` (desde el entorno o en un prompt oculto). |
+| `DATABASE_URL` | Proyecto Vercel `worker`: rol `carelink_worker` por el pooler de transacciones (ADR-0016). La contraseña se fija con `alter role carelink_worker with password …` en el SQL Editor. |
+| Contraseña de `backup_reader` | `alter role backup_reader …` en Supabase y el secreto `BACKUP_DATABASE_URL` del entorno `backup` de GitHub (ADR-0018). |
+
+Para rotar un secreto se genera uno nuevo, se carga en los mismos lugares y se redespliega el worker. Para rotar la KEK, ver las consecuencias de arriba.

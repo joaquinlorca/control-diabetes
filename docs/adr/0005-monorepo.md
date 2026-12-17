@@ -29,4 +29,4 @@ apps/mcp  apps/worker  packages/{analytics,db,schemas}  docs/
   - Install Command: `UV_PROJECT_ENVIRONMENT=.vercel/python/.venv uv sync --locked --no-dev`;
   - Build Command: `true`.
   ⚠️ La ruta `.vercel/python/.venv` es la que usa hoy el builder de Python de Vercel (vista en los logs de build). No está documentada y podría cambiar.
-- Los despliegues por CLI suben solo lo que indica `.vercelignore`: nunca `spikes/`, `.secrets/`, `docs/` ni las cachés locales.
+- Los despliegues por CLI suben solo lo que indica `.vercelignore`: nunca `.secrets/`, `docs/` ni las cachés locales.

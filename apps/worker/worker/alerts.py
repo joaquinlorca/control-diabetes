@@ -12,14 +12,14 @@ from worker.logs import log_event
 RESEND_URL = "https://api.resend.com/emails"
 # ⚠️ Not verified: without a verified domain, Resend only delivers to the
 # account owner's address, with a small free quota. Enough for admin alerts.
-SENDER = "control-diabetes <onboarding@resend.dev>"
+SENDER = "Glico <onboarding@resend.dev>"
 
 MESSAGES = {
     "needs_relogin": (
         "CareLink pidió un login nuevo",
         "CareLink rechazó la renovación del token de la cuenta {label}. El worker dejó de "
         "reintentar. Detén cualquier otro proceso que use esa cuenta, haz un login nuevo con "
-        "spikes/carelink/login.py y vuelve a vincularla con apps/worker/scripts/link_account.py.",
+        "apps/worker/scripts/login.py y vuelve a vincularla con apps/worker/scripts/link_account.py.",
     ),
     "consecutive_failures": (
         "Sync con 3 fallos seguidos",
@@ -49,7 +49,7 @@ def send_admin_alert(
             json={
                 "from": SENDER,
                 "to": [settings.admin_email],
-                "subject": f"[control-diabetes] {subject}",
+                "subject": f"[Glico] {subject}",
                 "text": text,
             },
         )

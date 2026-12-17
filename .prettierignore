@@ -1,6 +1,5 @@
 pnpm-lock.yaml
 apps/worker/
-spikes/
 docs/
 packages/db/supabase/
 packages/db/generated/

@@ -63,7 +63,7 @@ export function toolSpecs(tools: readonly ToolDefinition[]): ToolSpec[] {
 }
 
 const PREAMBLE =
-  "La persona conectó el conector MCP «control-diabetes» y puedes usar sus herramientas. " +
+  "La persona conectó el conector MCP «Glico» y puedes usar sus herramientas. " +
   "Estas son las instrucciones que publica ese servidor MCP:";
 
 /** Time zone of the synthetic person (SyntheticDataSource profile). */
