@@ -1,10 +1,10 @@
-# Usar control-diabetes con Claude Duet
+# Usar Glico con Claude Duet
 
 Claude Duet revisa las apps conectadas cada algunas horas, hace un brief matutino y ejecuta las rutinas que le pidas. No recibe avisos: es Duet el que consulta el conector (ADR-0014). Por eso **no es un sistema de alertas**. Para hipoglucemias están las alarmas de la bomba.
 
 ## Requisitos
 
-- El conector `control-diabetes` agregado en Claude (Configuración → Conectores) y autorizado.
+- El conector de Glico agregado en Claude (Configuración → Conectores) y autorizado. En las rutinas, usa el nombre con que lo agregaste (abajo dice "Glico").
 - Duet activo (planes Pro, Max, Ultra o Team).
 
 ## La herramienta para Duet: `get_highlights`
@@ -34,13 +34,13 @@ Pégalas en Duet tal cual o ajústalas.
 
 **Cada mañana**
 
-> Cada día a las 8:00, usa el conector control-diabetes con la herramienta get_highlights y cuéntame en pocas líneas, sin tono de alarma, cómo estuvo mi noche y las novedades: primero lo práctico (datos que no llegan, sensor, cambio de set, reservorio, batería), después patrones y logros. Si una novedad trae una pregunta para el médico, ofrécemela. Si no hay novedades, dímelo en una línea. Nunca me sugieras dosis ni cambios en la bomba.
+> Cada día a las 8:00, usa el conector Glico con la herramienta get_highlights y cuéntame en pocas líneas, sin tono de alarma, cómo estuvo mi noche y las novedades: primero lo práctico (datos que no llegan, sensor, cambio de set, reservorio, batería), después patrones y logros. Si una novedad trae una pregunta para el médico, ofrécemela. Si no hay novedades, dímelo en una línea. Nunca me sugieras dosis ni cambios en la bomba.
 
 También sirve el prompt del conector **"Revisión de la mañana"** (`revision_de_la_manana`).
 
 **Cada lunes**
 
-> Cada lunes a las 8:30, usa get_weekly_report del conector control-diabetes y resume mi semana anterior comparada con la previa: qué mejoró, qué no y una pregunta para mi equipo médico si algo lo merece.
+> Cada lunes a las 8:30, usa get_weekly_report del conector Glico y resume mi semana anterior comparada con la previa: qué mejoró, qué no y una pregunta para mi equipo médico si algo lo merece.
 
 **Revisiones durante el día** (opcional)
 
