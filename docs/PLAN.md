@@ -92,7 +92,7 @@ Un **servidor MCP remoto** (con OAuth) que conecta los datos de la MiniMed 780G 
 
 ## 4. Arquitectura
 
-Diagrama visual: [`docs/arquitectura.html`](arquitectura.html) (ábrelo en el navegador).
+Diagrama: en el [README](../README.md#arquitectura).
 
 ```
           ┌──────────────────── Supabase ────────────────────────────────────┐
