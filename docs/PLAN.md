@@ -287,7 +287,7 @@ Tamaños: S ≈ 1 sesión · M ≈ 2-3 sesiones · L ≈ 4+ sesiones.
   - ✅ pgTAP de `insight_log` (`09_insight_log.sql`). No hizo falta migración.
   - ✅ Prompt `revision_de_la_manana`, instrucciones del servidor y guía de rutinas ([`docs/duet.md`](duet.md)).
   - ✅ Recordatorio del cambio de set (ADR-0024):
-    - columna `profiles.infusion_set_change_days`, con migración `20261217170000_infusion_set_change_days.sql` y pgTAP `10_reminder_preferences.sql`;
+    - columna `profiles.infusion_set_change_days`, con migración `20261217181732_infusion_set_change_days.sql` y pgTAP `10_reminder_preferences.sql`;
     - tool `set_reminder_preferences`;
     - `get_highlights` avisa desde 12 h antes, según el último cambio de reservorio inferido, y pide preguntar el intervalo si falta.
   - ⏳ Aplicar la migración al remoto, desplegar, actualizar la rutina de Duet y una semana de aceptación ([`docs/evals/etapa-4.md`](evals/etapa-4.md)).
