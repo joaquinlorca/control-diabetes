@@ -10,6 +10,7 @@
 
     uv run probe.py
 """
+
 from __future__ import annotations
 
 import json
@@ -20,11 +21,10 @@ from collections import defaultdict
 from datetime import datetime
 
 import requests
-
 from common import HERE, SECRETS, TOKEN_FILE, log_token_event, write_private_json
 
 sys.path.insert(0, str(HERE / "upstream"))
-import carelink_client2 as cl  # noqa: E402
+import carelink_client2 as cl
 
 PII_HINTS = ("name", "mail", "phone", "serial", "birth", "address", "patient", "user", "id")
 ENUM_RE = re.compile(r"[A-Z][A-Z_]{1,40}")
@@ -53,7 +53,7 @@ def walk(obj, path: str, stats: dict[str, Stats], key: str = "") -> None:
         for k, v in obj.items():
             walk(v, f"{path}.{k}" if path else k, stats, k)
     elif isinstance(obj, list):
-        s.types.add(f"array")
+        s.types.add("array")
         for item in obj:
             walk(item, f"{path}[]", stats, key)
     elif isinstance(obj, bool):
@@ -111,18 +111,29 @@ def main() -> int:
 
     # How many patients does this account follow, and with which fields?
     if user.get("role") in ("CARE_PARTNER", "CARE_PARTNER_OUS"):
-        r = requests.get(cfg["baseUrlCareLink"] + "/links/patients",
-                         headers={**cl.COMMON_HEADERS, "Authorization": "Bearer " + tok["access_token"]}, timeout=20)
+        r = requests.get(
+            cfg["baseUrlCareLink"] + "/links/patients",
+            headers={**cl.COMMON_HEADERS, "Authorization": "Bearer " + tok["access_token"]},
+            timeout=20,
+        )
         links = r.json() if r.ok else []
-        print(f"/links/patients: HTTP {r.status_code} · pacientes seguidos: {len(links)} · "
-              f"claves: {sorted(links[0].keys()) if links else []}")
+        print(
+            f"/links/patients: HTTP {r.status_code} · pacientes seguidos: {len(links)} · "
+            f"claves: {sorted(links[0].keys()) if links else []}"
+        )
 
     t0 = time.time()
     data = client.getRecentData()
     after = json.loads(TOKEN_FILE.read_text())
     refreshed = after.get("refresh_token") != before.get("refresh_token")
-    log_token_event("fetch", after, http=client.getLastResponseCode(), refreshed=refreshed,
-                    ok=data is not None, latency_ms=int((time.time() - t0) * 1000))
+    log_token_event(
+        "fetch",
+        after,
+        http=client.getLastResponseCode(),
+        refreshed=refreshed,
+        ok=data is not None,
+        latency_ms=int((time.time() - t0) * 1000),
+    )
     if data is None:
         print(f"getRecentData() sin datos (HTTP {client.getLastResponseCode()}).")
         return 1
@@ -131,7 +142,7 @@ def main() -> int:
     write_private_json(SECRETS / f"raw-{ts}.json", data)
     rep = report(data)
     (SECRETS / f"shape-{ts}.md").write_text(rep)
-    print(f"HTTP {client.getLastResponseCode()} · {int((time.time()-t0)*1000)} ms · refresh rotado: {refreshed}")
+    print(f"HTTP {client.getLastResponseCode()} · {int((time.time() - t0) * 1000)} ms · refresh rotado: {refreshed}")
     print(f"crudo: .secrets/raw-{ts}.json (NO commitear)\n")
     print(rep)
     return 0

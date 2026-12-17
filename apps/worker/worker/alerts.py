@@ -19,7 +19,7 @@ MESSAGES = {
         "CareLink pidió un login nuevo",
         "CareLink rechazó la renovación del token de la cuenta {label}. El worker dejó de "
         "reintentar. Detén cualquier otro proceso que use esa cuenta, haz un login nuevo con "
-        "spikes/carelink/login.py y vuelve a vincularla con apps/worker/scripts/link_account.py.",
+        "apps/worker/scripts/login.py y vuelve a vincularla con apps/worker/scripts/link_account.py.",
     ),
     "consecutive_failures": (
         "Sync con 3 fallos seguidos",

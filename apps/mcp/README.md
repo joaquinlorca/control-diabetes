@@ -59,7 +59,7 @@ Las variables nuevas solo aplican a los deploys posteriores.
 
 ### Supabase Auth: redirect URLs de los previews
 
-Solo hace falta para entrar como admin en un preview. El magic link vuelve a `https://<host-del-preview>/auth/callback`, y Supabase solo acepta un `emailRedirectTo` que esté en **Redirect URLs** (proyecto `jhyevoxzpqtuudrqwwtv`). ✅ El 2026-12-16 se agregó el comodín `https://control-diabetes-*-<equipo>.vercel.app/**`. En los comodines de Supabase, `*` no cruza `.` ni `/`. El Site URL sigue siendo producción.
+Solo hace falta para entrar como admin en un preview. El magic link vuelve a `https://<host-del-preview>/auth/callback`, y Supabase solo acepta un `emailRedirectTo` que esté en **Redirect URLs** (proyecto `<ref>`). ✅ El 2026-12-16 se agregó el comodín `https://control-diabetes-*-<equipo>.vercel.app/**`. En los comodines de Supabase, `*` no cruza `.` ni `/`. El Site URL sigue siendo producción.
 
 ### Vercel Deployment Protection
 

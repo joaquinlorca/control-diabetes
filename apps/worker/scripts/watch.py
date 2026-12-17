@@ -8,6 +8,7 @@
 
 Leave it running 3-7 days. Results: .secrets/token_log.jsonl (no secrets).
 """
+
 from __future__ import annotations
 
 import argparse
@@ -18,7 +19,7 @@ import time
 from common import HERE, TOKEN_FILE, log_token_event
 
 sys.path.insert(0, str(HERE / "upstream"))
-import carelink_client2 as cl  # noqa: E402
+import carelink_client2 as cl
 
 
 def once() -> None:
@@ -34,12 +35,20 @@ def once() -> None:
 
     except cl.TokenRefreshRefused as e:
         ok, err = False, f"refresh_refused_{e.status_code}"
-    except Exception as e:  # network etc.; message has no secrets
+    except Exception as e:  # noqa: BLE001 - network etc.; message has no secrets
         ok, err = False, type(e).__name__
     after = json.loads(TOKEN_FILE.read_text())
-    log_token_event("watch", after, ok=ok, err=err, http=client.getLastResponseCode(),
-                    refreshed=after.get("refresh_token") != before.get("refresh_token"))
-    print(time.strftime("%Y-%m-%d %H:%M"), "ok" if ok else f"FALLO {err} HTTP {client.getLastResponseCode()}", flush=True)
+    log_token_event(
+        "watch",
+        after,
+        ok=ok,
+        err=err,
+        http=client.getLastResponseCode(),
+        refreshed=after.get("refresh_token") != before.get("refresh_token"),
+    )
+    print(
+        time.strftime("%Y-%m-%d %H:%M"), "ok" if ok else f"FALLO {err} HTTP {client.getLastResponseCode()}", flush=True
+    )
 
 
 def main() -> None:

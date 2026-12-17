@@ -221,9 +221,9 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 
-# Spikes: secretos y código de terceros clonado (nunca commitear)
-spikes/**/.secrets/
-spikes/carelink/upstream/
+# CareLink admin scripts: secrets and the cloned upstream client (never commit)
+apps/worker/scripts/.secrets/
+apps/worker/scripts/upstream/
 
 # --- Node / Next.js / Turborepo ---
 node_modules/
