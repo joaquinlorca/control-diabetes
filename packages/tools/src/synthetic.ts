@@ -141,7 +141,11 @@ export class SyntheticDataSource implements DataSource {
   readonly #addedMeals: MealAnnotation[] = [];
   readonly #addedTags: ContextTag[] = [];
   readonly #deleted = new Set<string>();
+  /** Highlights told during this request only (the playground stores nothing). */
+  readonly #insightLog = new Map<string, number>();
   #seq = 0;
+  /** The fictional person changes the set every 3 days; changeable during this request only. */
+  #setDays: number | null = 3;
 
   /** @param now current time (epoch ms) @param days history length kept by the fake service */
   constructor(now: number, days = 90) {
@@ -167,7 +171,12 @@ export class SyntheticDataSource implements DataSource {
   }
 
   async profile(): Promise<Profile> {
-    return { timezone: "America/Santiago", targetLow: 70, targetHigh: 180 };
+    return {
+      timezone: "America/Santiago",
+      targetLow: 70,
+      targetHigh: 180,
+      infusionSetChangeDays: this.#setDays,
+    };
   }
 
   async syncInfo(): Promise<SyncInfo> {
@@ -374,5 +383,22 @@ export class SyntheticDataSource implements DataSource {
     if (!exists) return "not_found";
     this.#deleted.add(ref);
     return "deleted";
+  }
+
+  async deliveredInsights(keys: readonly string[]): Promise<Map<string, number>> {
+    const out = new Map<string, number>();
+    for (const k of keys) {
+      const at = this.#insightLog.get(k);
+      if (at !== undefined) out.set(k, at);
+    }
+    return out;
+  }
+
+  async markInsightsDelivered(keys: readonly string[], at: number): Promise<void> {
+    for (const k of keys) this.#insightLog.set(k, at);
+  }
+
+  async setInfusionSetChangeDays(days: number | null): Promise<void> {
+    this.#setDays = days;
   }
 }

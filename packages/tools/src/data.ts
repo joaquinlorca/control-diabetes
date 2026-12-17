@@ -21,6 +21,8 @@ export interface Profile {
   timezone: string;
   targetLow: number;
   targetHigh: number;
+  /** Days between infusion set changes, as told by the person (ADR-0024); null if unknown. */
+  infusionSetChangeDays?: number | null;
 }
 
 export interface SyncInfo {
@@ -134,4 +136,13 @@ export interface DataSource {
   insertMealAnnotation(a: NewMealAnnotation): Promise<string>;
   insertContextTag(t: NewContextTag): Promise<string>;
   deleteAnnotation(ref: string): Promise<DeleteResult>;
+
+  // insight_log (ADR-0014): which proactive highlights were already told.
+  /** Last delivery time (epoch ms) of each of these keys that was ever delivered. */
+  deliveredInsights(keys: readonly string[]): Promise<Map<string, number>>;
+  /** Records (or refreshes) the delivery of these keys at `at`. */
+  markInsightsDelivered(keys: readonly string[], at: number): Promise<void>;
+
+  // Reminder preferences (ADR-0024): the caller's own profile, one column only.
+  setInfusionSetChangeDays(days: number | null): Promise<void>;
 }

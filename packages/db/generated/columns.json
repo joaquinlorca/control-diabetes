@@ -788,6 +788,12 @@
         "type": "timestamptz",
         "nullable": false,
         "has_default": true
+      },
+      {
+        "name": "infusion_set_change_days",
+        "type": "int2",
+        "nullable": true,
+        "has_default": false
       }
     ]
   },

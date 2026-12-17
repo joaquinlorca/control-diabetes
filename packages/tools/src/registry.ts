@@ -44,6 +44,7 @@ import {
   defineTool,
   historyNotes,
   rangeOf,
+  touchAndSyncIfStale,
   type ToolAnnotations,
   type ToolContext,
   type ToolDefinition,
@@ -51,15 +52,15 @@ import {
 import { baseNotes, calculatedMetrics, coverageOut, eventOut, freshnessOut } from "./format";
 import { addContextTag, annotateMeal, deleteAnnotation, listAnnotations } from "./annotation-tools";
 import { findPatternsTool, findUnannouncedRises, getAgp, getWeeklyReport } from "./analysis-tools";
+import { getHighlights } from "./highlight-tools";
 import { findSimilarMealsTool, getMealResponse } from "./meal-tools";
+import { setReminderPreferences } from "./preference-tools";
 import { ToolInputError, periodOut, resolvePeriod } from "./period";
 import { DISCLAIMER, NOTES } from "./text";
 
 const MAX_EVENTS_LISTED = 100;
 /** "Old data" threshold that triggers an on-demand sync (ADR-0004). */
 const STALE_MS = 5 * MINUTE_MS;
-const SYNC_WAIT_STEP_MS = 1500;
-const SYNC_WAIT_STEPS = 8;
 /** CareLink's own 24 h metrics are used only if captured this recently. */
 const CARELINK_METRICS_MAX_AGE_MS = 60 * MINUTE_MS;
 
@@ -83,26 +84,12 @@ export const getCurrentStatus = defineTool({
       ctx.data.latestReading(),
       ctx.data.syncInfo(),
     ]);
-    const t0 = ctx.now();
     const lastAt = Math.max(snap?.lastSgAt ?? -Infinity, latest?.ts ?? -Infinity);
-    const stale = !Number.isFinite(lastAt) || t0 - lastAt > STALE_MS;
-    const justSynced = sync.lastSyncedAt !== null && t0 - sync.lastSyncedAt < 2 * MINUTE_MS;
-    const { requested } = await ctx.data.touch(stale && !justSynced);
-
-    let refreshed = false;
-    if (requested) {
-      const before = sync.lastSyncedAt;
-      for (let i = 0; i < SYNC_WAIT_STEPS && !refreshed; i++) {
-        await ctx.sleep(SYNC_WAIT_STEP_MS);
-        const s = await ctx.data.syncInfo();
-        if (s.lastSyncedAt !== null && s.lastSyncedAt !== before) {
-          sync = s;
-          refreshed = true;
-        }
-      }
-      if (refreshed)
-        [snap, latest] = await Promise.all([ctx.data.latestSnapshot(), ctx.data.latestReading()]);
-    }
+    const synced = await touchAndSyncIfStale(ctx, lastAt, sync, STALE_MS);
+    const { requested, refreshed } = synced;
+    sync = synced.sync;
+    if (refreshed)
+      [snap, latest] = await Promise.all([ctx.data.latestSnapshot(), ctx.data.latestReading()]);
 
     const now = ctx.now();
     const snapSg =
@@ -466,6 +453,8 @@ export const TOOLS: readonly ToolDefinition[] = [
   addContextTag,
   listAnnotations,
   deleteAnnotation,
+  getHighlights,
+  setReminderPreferences,
 ] as unknown as readonly ToolDefinition[];
 
 export { READ_ONLY_ANNOTATIONS };

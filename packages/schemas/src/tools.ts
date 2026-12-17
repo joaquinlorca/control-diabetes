@@ -743,3 +743,91 @@ export const UnannouncedRisesOutput = z.object({
   truncated: z.boolean(),
   ...Closing,
 });
+
+// ---------------------------------------------------------------------------
+// Proactive highlights for Claude Duet (ADR-0014, Stage 4)
+// ---------------------------------------------------------------------------
+
+export const HIGHLIGHT_CATEGORIES = [
+  "night_summary",
+  "new_pattern",
+  "progress",
+  "logistics",
+] as const;
+
+export const HighlightsInput = z
+  .object({
+    since: z
+      .string()
+      .optional()
+      .describe(
+        "Solo insights que se refieren a este momento o después (YYYY-MM-DDTHH:MM, hora local, u otro ISO 8601 con offset). Por defecto, las últimas 24 h.",
+      ),
+    include_delivered: z
+      .boolean()
+      .optional()
+      .describe(
+        "true para repetir también lo que ya se entregó (por ejemplo, si la persona pregunta qué le contaste esta mañana). Por defecto false: cada insight se entrega una sola vez.",
+      ),
+  })
+  .strict();
+
+export const Highlight = z.object({
+  insight_key: z
+    .string()
+    .describe("Clave estable de la novedad (tipo y fecha); no identifica a la persona."),
+  category: z.enum(HIGHLIGHT_CATEGORIES),
+  priority: z
+    .enum(["high", "normal", "low"])
+    .describe("Solo el orden sugerido para contarlo. Nunca significa urgencia."),
+  title: z.string(),
+  detail: z.string(),
+  suggested_question_for_doctor: z.string().nullable(),
+  data_ref: z
+    .object({
+      tool: z.string(),
+      args: z.record(z.string(), z.string()),
+    })
+    .describe("Herramienta y parámetros para ver el detalle si la persona lo pide."),
+  at: LocalDateTime.describe("Momento al que se refiere el insight."),
+});
+
+export const HighlightsOutput = z.object({
+  timezone: z.string(),
+  generated_at: LocalDateTime,
+  since: LocalDateTime,
+  highlights: z.array(Highlight).max(5),
+  more_available: z
+    .number()
+    .int()
+    .describe(
+      "Insights nuevos que no entraron por el máximo de 5; quedan para la próxima revisión.",
+    ),
+  already_delivered: z.number().int().describe("Insights omitidos porque ya se contaron antes."),
+  freshness: Freshness.extend({ sync_requested: z.boolean(), refreshed: z.boolean() }),
+  ...Closing,
+});
+
+// ---------------------------------------------------------------------------
+// Reminder preferences (ADR-0024)
+// ---------------------------------------------------------------------------
+
+export const SetReminderPreferencesInput = z
+  .object({
+    infusion_set_change_days: z
+      .number()
+      .int()
+      .min(1)
+      .max(7)
+      .nullable()
+      .describe(
+        "Cada cuántos días la persona cambia el set de infusión (cánula), según lo que ella diga: por ejemplo 3 (sets estándar) o 7 (Extended). null para borrarlo.",
+      ),
+  })
+  .strict();
+
+export const SetReminderPreferencesOutput = z.object({
+  infusion_set_change_days: z.number().int().nullable(),
+  saved: z.boolean(),
+  ...Closing,
+});

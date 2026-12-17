@@ -116,9 +116,28 @@ export const aboutToEat: PromptDefinition<z.ZodObject<{ comida: z.ZodString }>> 
   },
 };
 
+export const morningReview: PromptDefinition = {
+  name: "revision_de_la_manana",
+  title: "Revisión de la mañana",
+  description:
+    "Resumen breve de la noche y de las novedades (logística, patrones y progreso), pensado para una rutina diaria de Claude Duet.",
+  async build() {
+    return [
+      "Hazme la revisión de la mañana con mis datos de la 780G.",
+      "Usa get_highlights. Cuéntame cada novedad en una o dos líneas, en el orden en que vienen: primero la noche y lo que necesite atención práctica (datos que no llegan, sensor, reservorio, batería), después patrones y logros.",
+      "Si una novedad trae suggested_question_for_doctor, ofrécela como pregunta para mi equipo médico. Si quiero más detalle, usa la herramienta de su data_ref.",
+      "Si get_highlights no trae novedades, dilo en una línea; no repitas lo que ya me contaste ni inventes novedades.",
+      "Si sus notas dicen que no se sabe cada cuántos días cambio el set (cánula), pregúntamelo y guárdalo con set_reminder_preferences.",
+      "Los lunes, agrega un resumen de la semana anterior con get_weekly_report.",
+      LIMITS,
+    ].join("\n\n");
+  },
+};
+
 export const PROMPTS: readonly PromptDefinition[] = [
   howWasMyDay,
   compareWeeks,
   prepareForDoctor,
   aboutToEat,
+  morningReview,
 ] as unknown as readonly PromptDefinition[];

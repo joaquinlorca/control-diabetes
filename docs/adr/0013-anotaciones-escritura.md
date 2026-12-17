@@ -27,3 +27,7 @@
 - **Hora:** se acepta hora local `YYYY-MM-DDTHH:MM` (zona del perfil) o ISO con offset; como máximo 15 min en el futuro y un año en el pasado. El fin de una etiqueta puede estar en el futuro.
 - **Asociación con la bomba:** al anotar una comida se busca el marcador MEAL más cercano (±60 min) y el bolo manual entre 30 min antes y 60 min después; la salida muestra gramos ingresados, bolo entregado y minutos entre comida y bolo. No se guarda el vínculo: se recalcula en cada lectura, así funciona aunque el marcador llegue en una sincronización posterior.
 - **Anotaciones MCP:** `annotate_meal` y `add_context_tag` con `readOnlyHint: false`; `delete_annotation` además con `destructiveHint: true`. Todas con `openWorldHint: false`. Tests en `safety.test.ts` y `mcp-server.test.ts`; RLS en `08_annotations.sql` (pgTAP).
+
+## Ampliación (2026-12-17)
+
+- El ADR-0024 suma una segunda escritura propia: las **preferencias de recordatorio** (`set_reminder_preferences`, cada cuántos días la persona cambia el set). Sigue sin haber escrituras sobre la bomba ni sobre CareLink.

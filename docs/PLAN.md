@@ -57,7 +57,7 @@ Un **servidor MCP remoto** (con OAuth) que conecta los datos de la MiniMed 780G 
 | **`mcp-handler` 2.5:** Streamable HTTP, sin Redis; incluye `withMcpAuth` y `protectedResourceHandler`. | ✅ [README](https://unpkg.com/mcp-handler@latest/README.md) |
 | **Claude.ai:** los conectores custom aceptan CIMD, DCR o client ID propio. **El plan Free permite solo 1 conector custom.** | ✅ [docs](https://claude.com/docs/connectors/custom/remote-mcp) |
 | **Claude Duet:** salió de preview el 10-dic-2026, en Pro, Max, Ultra y Team. **Chile está en la lista de países.** Revisa las apps conectadas "cada algunas horas" y hace un brief matutino y rutinas. **No tiene API de push ni webhooks.** | ✅ [blog](https://claude.com/blog/claude-duet), [ayuda](https://support.claude.com/en/articles/17631495-get-started-with-claude-duet) |
-| Que Duet use **conectores custom** (URL MCP propia). | ✅ probado en la Etapa 0 con un MCP propio del usuario ([spike](spikes/0001-duet.md)) |
+| Que Duet use **conectores custom** (URL MCP propia). | ✅ probado en la Etapa 0 con un MCP propio del usuario ([spike](spikes/0001-duet.md)); y en rutinas diarias con este conector (2026-12-17) |
 | Ley 21.719, vigente desde 01-12-2026: los datos de salud son sensibles. | ⚠️ revisar antes de la beta |
 
 ### Límites de Hobby y Free que condicionan el diseño
@@ -82,13 +82,14 @@ Un **servidor MCP remoto** (con OAuth) que conecta los datos de la MiniMed 780G 
 | 10 | Cifrado envelope AES-256-GCM; la KEK solo en el worker | [0010](adr/0010-cifrado-de-tokens.md) |
 | 12 | **Alcance: solo MCP**, con una mini web solo para auth | [0012](adr/0012-alcance-solo-mcp.md) |
 | 13 | **Tools de escritura solo para anotaciones** (nunca la bomba) | [0013](adr/0013-anotaciones-escritura.md) |
-| 14 | **Proactividad vía Claude Duet** con `get_highlights` | [0014](adr/0014-proactividad-duet.md) |
+| 14 | **Proactividad vía Claude Duet** con `get_highlights` (implementada en la Etapa 4; plan B archivado) | [0014](adr/0014-proactividad-duet.md) |
 | 15 | **Métricas de CareLink cuando existan**; calcular solo lo que falta | [0015](adr/0015-metricas-de-carelink.md) |
 | 16 | Worker con rol propio `carelink_worker` por el pooler | [0016](adr/0016-acceso-del-worker-a-postgres.md) |
 | 17 | Timestamps locales de CareLink a UTC | [0017](adr/0017-timestamps-locales-a-utc.md) |
 | 19 | **Sync bajo demanda desde el MCP** con una RPC y pg_net, sin secretos en `apps/mcp` | [0019](adr/0019-sync-bajo-demanda-desde-el-mcp.md) |
 | 22 | **Demo pública del MCP** (`/probar`) con datos sintéticos y límite de 10 preguntas por IP al día (200 en total), para probar sin cuenta y probar los PRs (excepción acotada al ADR-0012) | [0022](adr/0022-demo-publica-del-mcp.md) |
 | 23 | **Landing pública** en `/` con la demo integrada, `/terminos` y un sistema visual propio (Tailwind v4, morado sobre negro); la demo muestra solo la conversación | [0023](adr/0023-landing-y-sistema-visual.md) |
+| 24 | **Preferencias de recordatorio:** la persona guarda cada cuántos días cambia el set; el MCP lo pregunta si falta (amplía el ADR-0013) | [0024](adr/0024-preferencias-de-recordatorio.md) |
 
 ## 4. Arquitectura
 
@@ -273,6 +274,24 @@ Tamaños: S ≈ 1 sesión · M ≈ 2-3 sesiones · L ≈ 4+ sesiones.
 - **Riesgos:**
   - Duet cambia de comportamiento, o la cuota de uso del plan.
   - Que se perciba como alerta médica. Mitigación: un descargo en el texto, y nunca insights "urgentes".
+
+- **Estado (2026-12-17):** implementada en la rama `t3/explicar-etapa-4`; falta desplegar y la semana de aceptación.
+  - ✅ Antes de empezar: una rutina matutina de Duet ya usa el conector a diario, con OAuth. El plan B queda archivado (ADR-0014).
+  - ✅ `packages/analytics` (`highlights.ts`): novedades deterministas para la noche, logística, patrones (n ≥ 5) y logros, más la selección sin repeticiones. Tests con datos sintéticos.
+  - ✅ `get_highlights` en `packages/tools`:
+    - hasta 5 novedades;
+    - `insight_log` vía upsert con RLS;
+    - sync si el dato tiene más de 30 min;
+    - `include_delivered` y `since`.
+    - Tests de la tool, de seguridad (sin alarma, sin dosis, sin PHI) e integración RLS contra Supabase local.
+  - ✅ pgTAP de `insight_log` (`09_insight_log.sql`). No hizo falta migración.
+  - ✅ Prompt `revision_de_la_manana`, instrucciones del servidor y guía de rutinas ([`docs/duet.md`](duet.md)).
+  - ✅ Recordatorio del cambio de set (ADR-0024):
+    - columna `profiles.infusion_set_change_days`, con migración `20261217170000_infusion_set_change_days.sql` y pgTAP `10_reminder_preferences.sql`;
+    - tool `set_reminder_preferences`;
+    - `get_highlights` avisa desde 12 h antes, según el último cambio de reservorio inferido, y pide preguntar el intervalo si falta.
+  - ⏳ Aplicar la migración al remoto, desplegar, actualizar la rutina de Duet y una semana de aceptación ([`docs/evals/etapa-4.md`](evals/etapa-4.md)).
+  - Fuera de alcance, por decisión: insumos en general (no hay datos verificados).
 
 ### Etapa 5+ — Escala (cuando el MCP esté bueno)
 

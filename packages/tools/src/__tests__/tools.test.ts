@@ -290,7 +290,7 @@ describe("get_current_status and on-demand sync (ADR-0004/0019)", () => {
   });
 });
 
-it("registers the v1 tools (ADR-0007) and the stage 3 tools", () => {
+it("registers the v1 tools (ADR-0007), the stage 3 tools and the stage 4 tools", () => {
   expect(TOOLS.map((t) => t.name)).toEqual([
     "get_current_status",
     "get_glucose_summary",
@@ -310,5 +310,7 @@ it("registers the v1 tools (ADR-0007) and the stage 3 tools", () => {
     "add_context_tag",
     "list_annotations",
     "delete_annotation",
+    "get_highlights",
+    "set_reminder_preferences",
   ]);
 });

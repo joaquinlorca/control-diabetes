@@ -219,11 +219,16 @@ describe("runTurn", () => {
 });
 
 describe("fidelity with /api/mcp", () => {
-  it("asks for confirmation exactly for the annotation writes (ADR-0013)", () => {
+  it("asks for confirmation exactly for the writes (annotations ADR-0013, preferences ADR-0024)", () => {
     const writes = TOOLS.filter((t) => needsConfirmation(t))
       .map((t) => t.name)
       .sort();
-    expect(writes).toEqual(["add_context_tag", "annotate_meal", "delete_annotation"]);
+    expect(writes).toEqual([
+      "add_context_tag",
+      "annotate_meal",
+      "delete_annotation",
+      "set_reminder_preferences",
+    ]);
   });
 
   it("sends the registry descriptions and the same input schemas the MCP server lists", async () => {

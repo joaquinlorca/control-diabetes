@@ -293,6 +293,7 @@ export type Database = {
       profiles: {
         Row: {
           created_at: string
+          infusion_set_change_days: number | null
           target_high: number
           target_low: number
           timezone: string
@@ -301,6 +302,7 @@ export type Database = {
         }
         Insert: {
           created_at?: string
+          infusion_set_change_days?: number | null
           target_high?: number
           target_low?: number
           timezone?: string
@@ -309,6 +311,7 @@ export type Database = {
         }
         Update: {
           created_at?: string
+          infusion_set_change_days?: number | null
           target_high?: number
           target_low?: number
           timezone?: string

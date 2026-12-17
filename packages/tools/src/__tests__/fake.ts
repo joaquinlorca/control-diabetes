@@ -46,6 +46,7 @@ export class FakeData implements DataSource {
   statusList: StatusSample[] = [];
   annotations: MealAnnotation[] = [];
   tags: ContextTag[] = [];
+  insightLog = new Map<string, number>();
   private seq = 0;
   /** What the worker does after a requested sync (simulated). */
   onSync: (() => void) | null = null;
@@ -126,6 +127,20 @@ export class FakeData implements DataSource {
     const before = this.tags.length;
     this.tags = this.tags.filter((t) => t.ref !== ref);
     return before === this.tags.length ? "not_found" : "deleted";
+  }
+  async deliveredInsights(keys: readonly string[]) {
+    const out = new Map<string, number>();
+    for (const k of keys) {
+      const at = this.insightLog.get(k);
+      if (at !== undefined) out.set(k, at);
+    }
+    return out;
+  }
+  async markInsightsDelivered(keys: readonly string[], at: number) {
+    for (const k of keys) this.insightLog.set(k, at);
+  }
+  async setInfusionSetChangeDays(days: number | null) {
+    this.profileValue = { ...this.profileValue, infusionSetChangeDays: days };
   }
 }
 
