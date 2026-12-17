@@ -10,6 +10,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import type { ViewItem } from "@/lib/playground/provider";
+import { DemoLimitNotice, limitFromCode, type DemoLimit } from "./demo-limit-notice";
 import { Dots, SendIcon } from "./hero-chat";
 import { LogoMark } from "./logo";
 import { Markdown } from "./markdown";
@@ -39,13 +40,11 @@ const THINKING = [
 
 const MAX_TEXT = 2_000;
 
-function errorText(code: string, limit: number): string {
+function errorText(code: string): string {
   const map: Record<string, string> = {
     missing_api_key: "La demo no está disponible en este momento.",
     not_configured: "La demo no está disponible en este momento.",
     limit_unavailable: "No pudimos verificar tu límite de preguntas. Intenta más tarde.",
-    limit_ip: `Usaste tus ${limit} preguntas de hoy. Vuelve mañana para seguir probando.`,
-    limit_global: "La demo alcanzó su límite de preguntas por hoy. Vuelve mañana.",
     region:
       "La demo gratuita no está disponible en tu región (Unión Europea, EEE, Suiza o Reino Unido).",
     gemini_429: "El asistente está con mucha demanda. Intenta de nuevo en un rato.",
@@ -65,11 +64,14 @@ export function DemoChat({ provider, model, hasApiKey, isAdmin, dailyLimit }: De
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice>(null);
   const [remaining, setRemaining] = useState<number | null>(null);
+  const [limitHit, setLimitHit] = useState<DemoLimit | null>(null);
   const [thinkingStep, setThinkingStep] = useState(0);
   const scroller = useRef<HTMLDivElement>(null);
   const textarea = useRef<HTMLTextAreaElement>(null);
 
-  const outOfQuestions = !isAdmin && remaining === 0;
+  // A reached limit lasts for this visit; admins never have one.
+  const limit: DemoLimit | null = isAdmin ? null : (limitHit ?? (remaining === 0 ? "ip" : null));
+  const outOfQuestions = limit !== null;
   const locked = !hasApiKey || busy || pending.length > 0 || outOfQuestions;
 
   // Keep the latest question in view, so a long answer is read from its start.
@@ -80,7 +82,7 @@ export function DemoChat({ provider, model, hasApiKey, isAdmin, dailyLimit }: De
     const lastQuestion = questions[questions.length - 1];
     const target = lastQuestion ? lastQuestion.offsetTop - 16 : el.scrollHeight;
     el.scrollTo({ top: Math.min(target, el.scrollHeight), behavior: "smooth" });
-  }, [view, busy, pending, notice]);
+  }, [view, busy, pending, notice, limit]);
 
   useEffect(() => {
     if (!busy) return;
@@ -102,11 +104,16 @@ export function DemoChat({ provider, model, hasApiKey, isAdmin, dailyLimit }: De
       const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
       if (!res.ok) {
         const code = String(data.error ?? res.status);
-        if (code === "limit_ip") setRemaining(0);
         // The question was not answered: take it back out of the view.
         if (text) setView((v) => v.slice(0, -1));
+        const reached = limitFromCode(code);
+        if (reached) {
+          if (reached === "ip") setRemaining(0);
+          setLimitHit(reached);
+          return;
+        }
         if (text) setInput(text);
-        setNotice({ tone: "error", text: errorText(code, dailyLimit) });
+        setNotice({ tone: "error", text: errorText(code) });
         return;
       }
       setMessages(data.messages as unknown[]);
@@ -177,7 +184,8 @@ export function DemoChat({ provider, model, hasApiKey, isAdmin, dailyLimit }: De
           },
     )
     .filter((b) => b.text);
-  const empty = bubbles.length === 0 && !busy;
+  const noBubbles = bubbles.length === 0 && !busy;
+  const empty = noBubbles && !limit;
 
   return (
     <div className="glow overflow-hidden rounded-3xl border border-line-strong bg-surface/90 backdrop-blur-xl">
@@ -312,7 +320,13 @@ export function DemoChat({ provider, model, hasApiKey, isAdmin, dailyLimit }: De
           </div>
         ) : null}
 
-        {notice ? (
+        {limit ? (
+          <div className={noBubbles ? "flex h-full items-center justify-center" : undefined}>
+            <DemoLimitNotice kind={limit} dailyLimit={dailyLimit} />
+          </div>
+        ) : null}
+
+        {notice && !limit ? (
           <div
             role={notice.tone === "error" ? "alert" : "status"}
             className={`mx-auto max-w-md rounded-xl border px-4 py-2.5 text-center text-sm animate-fade-up ${
@@ -338,11 +352,13 @@ export function DemoChat({ provider, model, hasApiKey, isAdmin, dailyLimit }: De
             maxLength={MAX_TEXT}
             rows={1}
             placeholder={
-              outOfQuestions
-                ? "Se acabaron las preguntas de hoy"
-                : hasApiKey
-                  ? "Escribe tu pregunta…"
-                  : "La demo no está disponible"
+              limit === "global"
+                ? "La demo vuelve mañana"
+                : outOfQuestions
+                  ? "Se acabaron tus preguntas de hoy"
+                  : hasApiKey
+                    ? "Escribe tu pregunta…"
+                    : "La demo no está disponible"
             }
             disabled={!hasApiKey || outOfQuestions}
             className="max-h-40 min-h-[2.25rem] flex-1 resize-none bg-transparent py-2 text-sm text-fg outline-none [field-sizing:content] placeholder:text-faint disabled:cursor-not-allowed"
