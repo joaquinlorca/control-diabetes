@@ -290,6 +290,19 @@ export function logisticsCandidates(p: HighlightInput): HighlightCandidate[] {
 }
 
 /**
+ * Last reservoir refill (⚠️ inferred as the last set change, ADR-0024) and
+ * when the next change is due. Null when no refill is in the samples.
+ */
+export function infusionSetSchedule(
+  status: readonly StatusSample[],
+  intervalDays: number,
+): { lastChangeAt: number; dueAt: number } | null {
+  const last = jumps(status, (s) => s.reservoirUnits, RESERVOIR_REFILL_UNITS).at(-1);
+  if (last === undefined) return null;
+  return { lastChangeAt: last, dueAt: last + intervalDays * DAY_MS };
+}
+
+/**
  * Next infusion set change (ADR-0024): last reservoir refill (⚠️ inferred as
  * the last set change) plus the person's interval. Told once per change, from
  * 12 h before it is due until 2 days after.
@@ -297,9 +310,9 @@ export function logisticsCandidates(p: HighlightInput): HighlightCandidate[] {
 export function setChangeCandidate(p: HighlightInput): HighlightCandidate | null {
   const days = p.setChangeDays ?? null;
   if (days === null) return null;
-  const last = jumps(p.status, (s) => s.reservoirUnits, RESERVOIR_REFILL_UNITS).at(-1);
-  if (last === undefined) return null;
-  const dueAt = last + days * DAY_MS;
+  const schedule = infusionSetSchedule(p.status, days);
+  if (schedule === null) return null;
+  const { lastChangeAt: last, dueAt } = schedule;
   if (p.now < dueAt - SET_CHANGE_LEAD_MS || p.now > dueAt + SET_CHANGE_GRACE_MS) return null;
   return {
     key: `set_change_due:${last}`,

@@ -97,6 +97,8 @@ export const NOTES = {
     "Preferencia guardada solo en este servicio para los recordatorios; nada se escribe en la bomba ni en CareLink.",
   setChangeInferred:
     "El cambio de set se infiere del último cambio de reservorio (la bomba no informa el cambio de set); si se cambian por separado, el recordatorio puede no calzar.",
+  setChangeNotFound:
+    "No se encontró un cambio de reservorio en los últimos 8 días, así que no se puede calcular el próximo cambio de set: pregúntale a la persona cuándo lo cambió.",
   setDaysUnknown:
     "No se sabe cada cuántos días la persona cambia el set de infusión (cánula): pregúntaselo y guárdalo con set_reminder_preferences para poder recordarle el próximo cambio.",
   highlightsNothingNew:

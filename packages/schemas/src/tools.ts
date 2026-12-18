@@ -176,6 +176,15 @@ export const CurrentStatusOutput = z.object({
       in_range: z.boolean().nullable(),
     })
     .describe("Teléfono con MiniMed Mobile que sube los datos a CareLink."),
+  infusion_set: z
+    .object({
+      interval_days: z.number().int().nullable(),
+      last_change_at: LocalDateTime.nullable(),
+      next_change_at: LocalDateTime.nullable(),
+    })
+    .describe(
+      "Cambio de set (cánula). last_change_at se infiere del último cambio de reservorio de los últimos 8 días; next_change_at = last_change_at + interval_days. Null si no se sabe el intervalo o no se encontró el cambio.",
+    ),
   freshness: Freshness.extend({
     sync_requested: z.boolean(),
     refreshed: z.boolean(),

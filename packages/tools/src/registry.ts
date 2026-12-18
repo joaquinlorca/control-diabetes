@@ -11,6 +11,7 @@ import {
   comparePeriods,
   dayWindow,
   formatLocal,
+  infusionSetSchedule,
   insulinBreakdown,
   localDate,
   parseDate,
@@ -63,6 +64,8 @@ const MAX_EVENTS_LISTED = 100;
 const STALE_MS = 5 * MINUTE_MS;
 /** CareLink's own 24 h metrics are used only if captured this recently. */
 const CARELINK_METRICS_MAX_AGE_MS = 60 * MINUTE_MS;
+/** Look back this far for the last reservoir refill (longest set interval + 1 day). */
+const SET_LOOKBACK_MS = 8 * 24 * 60 * MINUTE_MS;
 
 // ---------------------------------------------------------------------------
 
@@ -70,7 +73,7 @@ export const getCurrentStatus = defineTool({
   name: "get_current_status",
   title: "Estado actual",
   description:
-    "Estado de ahora: última glucosa del sensor y su tendencia, insulina activa, estado de SmartGuard, sensor, reservorio, baterías y frescura del dato. " +
+    "Estado de ahora: última glucosa del sensor y su tendencia, insulina activa, estado de SmartGuard, sensor, reservorio, baterías, último y próximo cambio de set (cánula, inferido del reservorio) y frescura del dato. " +
     "Si el dato tiene más de 5 minutos, pide una sincronización con CareLink y espera unos segundos. " +
     'Úsala para preguntas sobre el momento actual ("¿cómo voy?", "¿cuánta insulina activa tengo?").',
   inputSchema: NoInput,
@@ -103,6 +106,18 @@ export const getCurrentStatus = defineTool({
     const notes = baseNotes({ latest, sync, now });
     if (requested && !refreshed) notes.push(NOTES.syncRequested);
     if (snap?.sensorRemainingMin != null) notes.push(NOTES.sensorRemaining);
+
+    const setDays = profile.infusionSetChangeDays ?? null;
+    const schedule =
+      setDays === null
+        ? null
+        : infusionSetSchedule(
+            await ctx.data.statusHistory(now - SET_LOOKBACK_MS, now + 1),
+            setDays,
+          );
+    if (setDays === null) notes.push(NOTES.setDaysUnknown);
+    else if (schedule === null) notes.push(NOTES.setChangeNotFound);
+    else notes.push(NOTES.setChangeInferred);
     notes.push(NOTES.descriptive);
 
     return {
@@ -135,6 +150,11 @@ export const getCurrentStatus = defineTool({
       uploader: {
         battery_pct: snap?.conduitBatteryPct ?? null,
         in_range: snap?.conduitInRange ?? null,
+      },
+      infusion_set: {
+        interval_days: setDays,
+        last_change_at: schedule ? formatLocal(schedule.lastChangeAt, tz) : null,
+        next_change_at: schedule ? formatLocal(schedule.dueAt, tz) : null,
       },
       freshness: { ...freshnessOut(latest, sync, now, tz), sync_requested: requested, refreshed },
       notes,

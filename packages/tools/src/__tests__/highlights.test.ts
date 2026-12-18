@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { getHighlights } from "../highlight-tools";
 import { setReminderPreferences } from "../preference-tools";
-import { executeTool } from "../registry";
+import { executeTool, getCurrentStatus } from "../registry";
 import { DISCLAIMER } from "../text";
 import { FakeData, MIN, NOW, ctxFor, syntheticDays } from "./fake";
 
@@ -202,6 +202,33 @@ describe("infusion set reminder (ADR-0024)", () => {
 
     const again = await run(d, {}, NOW + 20 * MIN);
     expect(again.highlights.map((h: Out) => h.title)).not.toContain("Se acerca el cambio de set");
+  });
+
+  it("get_current_status shows the last and next change, even if the pump reported no reservoir mid-change", async () => {
+    const d = month();
+    withRefill(d, refill);
+    // Like the real pump: suspended with no reservoir value while changing it.
+    d.statusList.push({
+      capturedAt: refill - 30 * MIN,
+      sensorRemainingMin: null,
+      reservoirUnits: null,
+    });
+    const before = (await executeTool(getCurrentStatus, {}, ctxFor(d))) as Out;
+    expect(before.infusion_set).toEqual({
+      interval_days: null,
+      last_change_at: null,
+      next_change_at: null,
+    });
+    expect(before.notes.join(" ")).toMatch(/set_reminder_preferences/);
+
+    await d.setInfusionSetChangeDays(3);
+    const out = (await executeTool(getCurrentStatus, {}, ctxFor(d))) as Out;
+    expect(out.infusion_set).toEqual({
+      interval_days: 3,
+      last_change_at: "2026-12-10T18:00:00-03:00",
+      next_change_at: "2026-12-13T18:00:00-03:00",
+    });
+    expect(out.notes.join(" ")).toMatch(/se infiere del último cambio de reservorio/);
   });
 
   it("rejects intervals outside 1-7 days", async () => {
