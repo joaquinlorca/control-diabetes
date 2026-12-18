@@ -27,6 +27,7 @@ Si no hay nada nuevo, la lista viene vacía, y Duet debería decirlo en una lín
   - La primera vez, Claude te lo pregunta y lo guarda con `set_reminder_preferences`. Es una preferencia tuya en este servicio: nunca se escribe en la bomba.
   - Después, el aviso llega desde unas 12 h antes del cambio y una sola vez por cambio.
   - Si cambias el reservorio y el set por separado, el aviso puede no calzar.
+  - Si preguntas "¿cuándo me toca cambiar el set?", `get_current_status` muestra el último cambio (inferido) y el próximo.
 
 ## Rutinas sugeridas
 
