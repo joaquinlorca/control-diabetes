@@ -4,6 +4,7 @@ import { CONSENT_POINTS, CONSENT_VERSION } from "./consent";
 describe("consent text", () => {
   it("uses the catalog version format", () => {
     expect(CONSENT_VERSION).toMatch(/^[0-9]{4}-[0-9]{2}-v[0-9]+$/);
+    expect(CONSENT_VERSION).toBe("2026-12-v2");
   });
 
   it("states the non-negotiable limits of the product", () => {

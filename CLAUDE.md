@@ -1,6 +1,6 @@
 # CLAUDE.md — Glico
 
-Servidor **MCP remoto** para personas con diabetes que usan la Medtronic MiniMed 780G. Conecta sus datos de CareLink con Claude (incluido Claude Duet, para avisos proactivos). **No hay web de producto ni LLM propio** (ADR-0012); la web es una landing informativa (ADR-0023) más las páginas de login y consentimiento OAuth. La única excepción es la demo pública `/probar`, que usa solo datos sintéticos de una persona ficticia (ADR-0022). Fase actual: personal (un único usuario de prueba).
+Servidor **MCP remoto** para personas con diabetes que usan la Medtronic MiniMed 780G. Conecta sus datos de CareLink con Claude (incluido Claude Duet, para avisos proactivos). **No hay web de producto ni LLM propio** (ADR-0012); la web es una landing informativa (ADR-0023) más las páginas de login y consentimiento OAuth. La única excepción es la demo pública `/probar`, que usa solo datos sintéticos de una persona ficticia (ADR-0022). Fase actual: experimental abierta, no comercial (ADR-0025).
 
 - Plan: `docs/PLAN.md`
 - Decisiones: `docs/adr/`

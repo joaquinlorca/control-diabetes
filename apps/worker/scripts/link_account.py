@@ -18,6 +18,13 @@ Run it in YOUR terminal (never through an agent):
 
     uv run python scripts/link_account.py --worker-url ... --check-carelink
 checks that the worker's region can reach CareLink (no credentials involved).
+
+    uv run python scripts/link_account.py --worker-url ... --relogin-only \
+        --account-label cp-02 --token-file scripts/.secrets/logindata.json
+only replaces the token of an EXISTING pool account and reactivates it (after an
+onboarding batch or a needs_relogin). No link is touched. An unknown label is
+rejected (account_not_found). To register a new pool account add
+--new-account --display-name "Glico 03" (rejected if the label already exists).
 """
 
 from __future__ import annotations
@@ -40,6 +47,13 @@ def secret() -> bytes:
     if not value:
         sys.exit("Falta ADMIN_HMAC_SECRET.")
     return value.strip().encode()
+
+
+def check_worker_url(url: str) -> str:
+    base = url.rstrip("/")
+    if not (base.startswith("https://") or base.startswith(("http://127.0.0.1", "http://localhost"))):
+        sys.exit("La URL del worker debe ser https://")
+    return base
 
 
 def post(url: str, body: bytes, key: bytes) -> httpx.Response:
@@ -73,10 +87,13 @@ def main() -> int:
     ap.add_argument("--patient-index", type=int, default=0)
     ap.add_argument("--keep-token-file", action="store_true", help="no borrar el archivo local (no recomendado)")
     ap.add_argument("--check-carelink", action="store_true")
+    ap.add_argument("--relogin-only", action="store_true", help="solo reemplazar el token de la cuenta, sin vincular")
+    ap.add_argument(
+        "--new-account", action="store_true", help="con --relogin-only: registrar una cuenta nueva del pool"
+    )
+    ap.add_argument("--display-name", help='con --new-account: nombre del perfil en la app, p. ej. "Glico 03"')
     args = ap.parse_args()
-    base = args.worker_url.rstrip("/")
-    if not (base.startswith("https://") or base.startswith(("http://127.0.0.1", "http://localhost"))):
-        sys.exit("La URL del worker debe ser https://")
+    base = check_worker_url(args.worker_url)
     key = secret()
 
     if args.check_carelink:
@@ -84,19 +101,22 @@ def main() -> int:
         print(f"HTTP {resp.status_code}: {resp.text[:300]}")
         return 0 if resp.status_code == 200 else 1
 
-    if not args.user_id or not args.token_file:
-        sys.exit("Faltan --user-id y --token-file.")
+    if not args.token_file:
+        sys.exit("Falta --token-file.")
+    if args.relogin_only == bool(args.user_id):
+        sys.exit("Usa --user-id <uuid> para vincular, o --relogin-only para solo reemplazar el token.")
+    if args.new_account and not (args.relogin_only and args.display_name):
+        sys.exit("--new-account va con --relogin-only y --display-name.")
+    if args.display_name and not args.new_account:
+        sys.exit("--display-name solo se usa con --new-account.")
     raw = json.loads(args.token_file.read_text())
     token = {k: raw[k] for k in ("access_token", "refresh_token", "client_id", "scope", "mag-identifier") if raw.get(k)}
-    body = json.dumps(
-        {
-            "account_label": args.account_label,
-            "user_id": args.user_id,
-            "timezone": args.timezone,
-            "patient_index": args.patient_index,
-            "token": token,
-        }
-    ).encode()
+    payload: dict[str, object] = {"account_label": args.account_label, "token": token}
+    if args.new_account:
+        payload.update({"new_account": True, "display_name": args.display_name})
+    if not args.relogin_only:
+        payload.update({"user_id": args.user_id, "timezone": args.timezone, "patient_index": args.patient_index})
+    body = json.dumps(payload).encode()
     resp = post(base + "/admin/link", body, key)
     try:
         result = resp.json()
@@ -107,11 +127,12 @@ def main() -> int:
     if resp.status_code != 200 or not result.get("ok"):
         print("No se vinculó. El archivo de token se conserva.", file=sys.stderr)
         return 1
+    done = "Token reemplazado y cuenta reactivada" if args.relogin_only else "Vinculado"
     if args.keep_token_file:
-        print("Vinculado. ⚠️ Conservaste el archivo local: no lo uses nunca más (rotaría el token del worker).")
+        print(f"{done}. ⚠️ Conservaste el archivo local: no lo uses nunca más (rotaría el token del worker).")
     else:
         shred(args.token_file)
-        print(f"Vinculado. Archivo local de token sobrescrito y borrado: {args.token_file}")
+        print(f"{done}. Archivo local de token sobrescrito y borrado: {args.token_file}")
     return 0
 
 

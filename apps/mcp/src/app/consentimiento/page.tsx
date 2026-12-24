@@ -12,7 +12,7 @@ async function accept(formData: FormData) {
   const supabase = await supabaseServer();
   const { error } = await supabase.rpc("record_consent", { p_version: CONSENT_VERSION });
   if (error) redirect(withNext("/consentimiento", next) + (next ? "&e=1" : "?e=1"));
-  redirect(next ?? "/consentimiento?ok=1");
+  redirect(next ?? "/conectar");
 }
 
 export default async function Consent({

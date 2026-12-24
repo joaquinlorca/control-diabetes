@@ -74,6 +74,96 @@
         "type": "timestamptz",
         "nullable": false,
         "has_default": true
+      },
+      {
+        "name": "display_name",
+        "type": "text",
+        "nullable": false,
+        "has_default": true
+      },
+      {
+        "name": "capacity",
+        "type": "int4",
+        "nullable": false,
+        "has_default": true
+      },
+      {
+        "name": "last_discovery_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "has_default": false
+      }
+    ]
+  },
+  {
+    "table_schema": "private",
+    "table_name": "onboarding_requests",
+    "columns": [
+      {
+        "name": "user_id",
+        "type": "uuid",
+        "nullable": false,
+        "has_default": false
+      },
+      {
+        "name": "carepartner_account_id",
+        "type": "uuid",
+        "nullable": true,
+        "has_default": false
+      },
+      {
+        "name": "patient_username",
+        "type": "text",
+        "nullable": false,
+        "has_default": false
+      },
+      {
+        "name": "status",
+        "type": "text",
+        "nullable": false,
+        "has_default": false
+      },
+      {
+        "name": "requested_at",
+        "type": "timestamptz",
+        "nullable": false,
+        "has_default": true
+      },
+      {
+        "name": "sent_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "has_default": false
+      },
+      {
+        "name": "linked_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "has_default": false
+      },
+      {
+        "name": "updated_at",
+        "type": "timestamptz",
+        "nullable": false,
+        "has_default": true
+      }
+    ]
+  },
+  {
+    "table_schema": "private",
+    "table_name": "ops_alerts",
+    "columns": [
+      {
+        "name": "kind",
+        "type": "text",
+        "nullable": false,
+        "has_default": false
+      },
+      {
+        "name": "last_sent_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "has_default": false
       }
     ]
   },

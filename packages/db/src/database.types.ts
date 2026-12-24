@@ -418,10 +418,13 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      cancel_my_onboarding: { Args: never; Returns: undefined }
       delete_my_account: { Args: never; Returns: undefined }
       mcp_touch: { Args: { p_request_sync?: boolean }; Returns: Json }
+      my_onboarding_status: { Args: never; Returns: Json }
       playground_take: { Args: { p_ip_hash: string }; Returns: Json }
       record_consent: { Args: { p_version: string }; Returns: string }
+      request_carelink_link: { Args: { p_username: string }; Returns: Json }
     }
     Enums: {
       [_ in never]: never

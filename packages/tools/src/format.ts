@@ -72,7 +72,10 @@ export function baseNotes(opts: {
   now: number;
 }): string[] {
   const notes: string[] = [];
-  if (opts.metrics) {
+  // Never synced and nothing stored: the person has not linked CareLink yet.
+  const notLinked = opts.sync.status === "pending" && opts.latest === null;
+  if (notLinked) notes.push(NOTES.notLinked);
+  if (opts.metrics && !notLinked) {
     if (opts.metrics.readings === 0) notes.push(NOTES.noData, NOTES.limitedHistory);
     else if (!opts.metrics.sufficient_data)
       notes.push(NOTES.lowCoverage(opts.metrics.coverage_pct));
