@@ -38,6 +38,8 @@ export const NOTES = {
   lowCoverage: (pct: number) =>
     `Cobertura de datos baja (${pct} % de las lecturas posibles): interpreta las métricas con cautela.`,
   noData: "No hay lecturas del sensor en esta ventana.",
+  notLinked:
+    "Todavía no hay lecturas. Si aún no conectas tu cuenta de CareLink, hazlo en la página del conector, en /conectar; si ya la conectaste, la primera sincronización puede tardar unos minutos.",
   staleData: (minutes: number) => `El último dato del sensor es de hace ${minutes} min.`,
   needsRelogin:
     "La conexión con CareLink necesita un nuevo inicio de sesión del administrador; los datos pueden estar desactualizados.",

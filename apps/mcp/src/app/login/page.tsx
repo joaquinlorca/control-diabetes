@@ -1,15 +1,29 @@
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { Turnstile } from "@/components/turnstile";
 import { PageShell } from "@/components/page-shell";
 import { btnPrimary, card, input, noticeError, noticeOk } from "@/components/ui";
+import { turnstileSiteKey } from "@/lib/env";
 import { NEXT_COOKIE, safeNext, withNext } from "@/lib/next-path";
 import { supabaseServer } from "@/lib/supabase/server";
+
+const LOGIN_ERRORS: Record<string, string> = {
+  email: "Escribe tu correo.",
+  captcha: "Completa la verificación e intenta de nuevo.",
+  send: "No pudimos enviar el enlace. Espera un momento e intenta de nuevo.",
+};
+
+function loginError(next: string | null, code: keyof typeof LOGIN_ERRORS): string {
+  return withNext("/login", next) + (next ? "&" : "?") + `e=${code}`;
+}
 
 async function sendLink(formData: FormData) {
   "use server";
   const email = String(formData.get("email") ?? "").trim();
   const next = safeNext(String(formData.get("next") ?? ""));
-  if (!email) redirect(withNext("/login", next) + (next ? "&e=1" : "?e=1"));
+  if (!email) redirect(loginError(next, "email"));
+  const captchaToken = String(formData.get("captcha_token") ?? "");
+  if (turnstileSiteKey() && !captchaToken) redirect(loginError(next, "captcha"));
   const h = await headers();
   const origin = `${h.get("x-forwarded-proto") ?? "https"}://${h.get("host") ?? ""}`;
   // Remember where to go after the magic link (e.g. the OAuth consent of a
@@ -27,12 +41,17 @@ async function sendLink(formData: FormData) {
     store.delete(NEXT_COOKIE);
   }
   const supabase = await supabaseServer();
-  // Phase personal: sign-ups are closed; only users created by the admin can log in.
-  await supabase.auth.signInWithOtp({
+  // Open sign-up (ADR-0025): the account is created on first login, so an error
+  // here reveals nothing about which emails exist. Never log the email.
+  const { error } = await supabase.auth.signInWithOtp({
     email,
-    options: { shouldCreateUser: false, emailRedirectTo: `${origin}/auth/callback` },
+    options: {
+      shouldCreateUser: true,
+      emailRedirectTo: `${origin}/auth/callback`,
+      ...(captchaToken ? { captchaToken } : {}),
+    },
   });
-  // Same answer whether or not the email exists (no account enumeration).
+  if (error) redirect(loginError(next, "send"));
   redirect("/login?sent=1");
 }
 
@@ -43,6 +62,7 @@ export default async function Login({
 }) {
   const params = await searchParams;
   const next = safeNext(params.next);
+  const siteKey = turnstileSiteKey();
   return (
     <PageShell
       eyebrow="Cuenta"
@@ -55,8 +75,7 @@ export default async function Login({
     >
       {params.sent ? (
         <div className={noticeOk}>
-          Si tu correo tiene una cuenta, te llegará un enlace para entrar. Ábrelo en este mismo
-          navegador.
+          Te enviamos un enlace para entrar. Ábrelo en este mismo navegador.
         </div>
       ) : (
         <form action={sendLink} className={`${card} space-y-4 p-6`}>
@@ -75,13 +94,14 @@ export default async function Login({
             />
           </div>
           <input type="hidden" name="next" value={next ?? ""} />
+          {siteKey ? <Turnstile siteKey={siteKey} /> : null}
           <button type="submit" className={`${btnPrimary} w-full`}>
             Enviarme un enlace
           </button>
-          {params.e ? <p className={noticeError}>Escribe tu correo.</p> : null}
-          <p className="text-xs text-faint">
-            Por ahora solo pueden entrar cuentas creadas por el administrador.
-          </p>
+          {params.e ? (
+            <p className={noticeError}>{LOGIN_ERRORS[params.e] ?? LOGIN_ERRORS.send}</p>
+          ) : null}
+          <p className="text-xs text-faint">Si no tienes cuenta, se crea al entrar.</p>
         </form>
       )}
     </PageShell>

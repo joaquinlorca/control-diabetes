@@ -13,11 +13,12 @@ from pydantic import ValidationError
 
 from carelink import CareLinkClient, CareLinkError, RefreshRefused, TransientError
 from worker import db, hmac_auth
-from worker.admin import LinkError, LinkRequest, link_account
+from worker.admin import LinkError, LinkRequest, MarkSentRequest, link_account, mark_sent, pending
 from worker.config import Settings
 from worker.crypto import StaticKeyProvider
+from worker.discovery import run_discovery
 from worker.logs import log_event, quiet_third_party_loggers
-from worker.sync import SyncDeps, run_sync
+from worker.sync import SyncDeps, run_sync, send_ops_notices
 
 quiet_third_party_loggers()
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
@@ -44,6 +45,10 @@ def _unauthorized() -> JSONResponse:
     return JSONResponse({"ok": False, "error": "unauthorized"}, status_code=401)
 
 
+def _error_code(e: Exception) -> str:
+    return "unexpected_" + type(e).__name__.lower()[:28]
+
+
 @app.get("/health")
 def health() -> dict[str, bool]:
     return {"ok": True}
@@ -60,7 +65,24 @@ async def sync(request: Request) -> JSONResponse:
         d = deps()
         with db.connect(d.settings.database_url) as conn:
             summary = run_sync(conn, d)
-        return {"ok": True, "accounts": summary.accounts, "links": summary.links, "outcomes": summary.outcomes}
+            # Sync already succeeded: discovery or notices failing must not turn it into a 500.
+            discovery: dict[str, int] | None = None
+            try:
+                found = run_discovery(conn, d)
+                discovery = {"accounts": found.accounts, "matched": found.matched, "expired": found.expired}
+            except Exception as e:  # noqa: BLE001 — never log str(e): it could contain data
+                log_event("discovery_failed", error_code=_error_code(e))
+            try:
+                send_ops_notices(conn, d)
+            except Exception as e:  # noqa: BLE001
+                log_event("ops_notices_failed", error_code=_error_code(e))
+        return {
+            "ok": True,
+            "accounts": summary.accounts,
+            "links": summary.links,
+            "outcomes": summary.outcomes,
+            "discovery": discovery,
+        }
 
     return JSONResponse(await run_in_threadpool(work))
 
@@ -91,6 +113,42 @@ async def admin_link(request: Request) -> JSONResponse:
         except CareLinkError:
             log_event("account_link_failed", error_code="carelink_error")
             return JSONResponse({"ok": False, "error": "carelink_error"}, status_code=502)
+
+    return await run_in_threadpool(work)
+
+
+@app.post("/admin/pending")
+async def admin_pending(request: Request) -> JSONResponse:
+    """The admin's onboarding batch. The response carries usernames: only for the admin's terminal."""
+    body = await request.body()
+    if not hmac_auth.verify(request.headers.get("x-signature"), body, settings().admin_hmac_secret):
+        log_event("admin_rejected", reason="bad_signature")
+        return _unauthorized()
+
+    def work() -> JSONResponse:
+        with db.connect(settings().database_url) as conn:
+            return JSONResponse(pending(conn), headers={"cache-control": "no-store"})
+
+    return await run_in_threadpool(work)
+
+
+@app.post("/admin/mark-sent")
+async def admin_mark_sent(request: Request) -> JSONResponse:
+    body = await request.body()
+    if not hmac_auth.verify(request.headers.get("x-signature"), body, settings().admin_hmac_secret):
+        log_event("admin_rejected", reason="bad_signature")
+        return _unauthorized()
+    try:
+        req = MarkSentRequest.model_validate_json(body)
+    except ValidationError:
+        return JSONResponse({"ok": False, "error": "invalid_request"}, status_code=422)
+
+    def work() -> JSONResponse:
+        try:
+            with db.connect(settings().database_url) as conn:
+                return JSONResponse(mark_sent(conn, req))
+        except LinkError as e:
+            return JSONResponse({"ok": False, "error": e.code}, status_code=e.http_status)
 
     return await run_in_threadpool(work)
 

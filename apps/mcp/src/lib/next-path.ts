@@ -5,7 +5,7 @@
 
 export const NEXT_COOKIE = "cd_next";
 
-const ALLOWED_PREFIXES = ["/oauth/consent", "/conexiones", "/cuenta", "/consentimiento"];
+const ALLOWED_PREFIXES = ["/oauth/consent", "/conexiones", "/cuenta", "/consentimiento", "/conectar"];
 
 export function safeNext(value: string | null | undefined): string | null {
   if (!value || value.length > 512) return null;

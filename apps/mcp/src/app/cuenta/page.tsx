@@ -29,6 +29,20 @@ export default async function Account({
     <PageShell eyebrow="Cuenta" title="Mi cuenta">
       <div className="space-y-5">
         <Link
+          href="/conectar"
+          className={`${card} flex items-center justify-between p-5 transition hover:border-accent/40`}
+        >
+          <div>
+            <div className="font-medium">Conexión con CareLink</div>
+            <div className="mt-0.5 text-sm text-muted">
+              Conecta tu cuenta de CareLink o revisa el estado.
+            </div>
+          </div>
+          <span className="text-accent" aria-hidden="true">
+            →
+          </span>
+        </Link>
+        <Link
           href="/conexiones"
           className={`${card} flex items-center justify-between p-5 transition hover:border-accent/40`}
         >

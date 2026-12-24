@@ -1,7 +1,9 @@
+// Texto revisado por el responsable; no es asesoría legal.
 import type { Metadata } from "next";
 import Link from "next/link";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
+import { CONTACT_EMAIL } from "@/lib/consent";
 
 export const metadata: Metadata = {
   title: "Términos y privacidad · Glico",
@@ -11,6 +13,9 @@ export const metadata: Metadata = {
 const TOC = [
   { id: "terminos", label: "Términos de uso" },
   { id: "privacidad", label: "Privacidad" },
+  { id: "responsable", label: "Responsable y finalidad" },
+  { id: "transferencias", label: "Encargados y transferencias" },
+  { id: "derechos", label: "Tus derechos" },
   { id: "demo", label: "Demo pública" },
   { id: "contacto", label: "Contacto" },
 ];
@@ -42,10 +47,11 @@ export default function Terms() {
             <h1 className="text-4xl font-semibold tracking-tight sm:text-5xl">
               Términos y privacidad
             </h1>
-            <p>Última actualización: 16 de diciembre de 2026.</p>
+            <p>Última actualización: 17 de diciembre de 2026.</p>
             <p>
               Glico es un proyecto independiente y de código abierto, en fase personal. No tiene
-              relación con Medtronic, CareLink, Anthropic ni Google.
+              relación con Medtronic, CareLink, Anthropic ni Google. Es un proyecto{" "}
+              <strong>experimental y no comercial</strong>.
             </p>
 
             <h2 id="terminos" className="scroll-mt-28">
@@ -82,7 +88,7 @@ export default function Terms() {
                 Las respuestas las escribe el modelo de IA que uses (por ejemplo, Claude), que puede
                 equivocarse. Sus condiciones las fija su proveedor.
               </li>
-              <li>En la fase actual, solo pueden entrar cuentas creadas por el administrador.</li>
+              <li>Es un proyecto experimental y no comercial; puede cambiar o cerrar sin aviso.</li>
             </ul>
 
             <h2 id="privacidad" className="scroll-mt-28">
@@ -121,14 +127,75 @@ export default function Terms() {
                 Los registros técnicos nunca incluyen tokens, valores de glucosa o insulina, correos
                 ni nombres.
               </li>
-              <li>
-                Infraestructura: Supabase (base de datos, región São Paulo) y Vercel (servidor).
-              </li>
             </ul>
-            <h3>Tus derechos</h3>
+
+            <h2 id="responsable" className="scroll-mt-28">
+              Responsable y finalidad
+            </h2>
+            <p>
+              El responsable del tratamiento es el administrador de Glico, una persona natural que
+              opera el proyecto. Puedes escribirle a <strong>{CONTACT_EMAIL}</strong>.
+            </p>
             <ul>
               <li>
-                Revocar el acceso de Claude cuando quieras en{" "}
+                <strong>Finalidad:</strong> mostrarte y explicarte tus propios datos de CareLink a
+                través del asistente de IA que tú conectes. No se usan para publicidad, no se venden
+                y no se comparten con terceros para otros fines.
+              </li>
+              <li>
+                <strong>Base de licitud:</strong> tu consentimiento expreso para tratar datos de
+                salud, que son datos sensibles. Lo aceptas al conectar tu cuenta y puedes retirarlo
+                cuando quieras borrando tu cuenta.
+              </li>
+              <li>
+                Si cambiamos el texto del consentimiento, te lo pediremos de nuevo antes de seguir
+                usando el servicio.
+              </li>
+            </ul>
+
+            <h2 id="transferencias" className="scroll-mt-28">
+              Encargados y transferencias internacionales
+            </h2>
+            <p>Para operar el servicio usamos proveedores que tratan datos por encargo nuestro:</p>
+            <ul>
+              <li>
+                <strong>Supabase</strong> (base de datos): servidores en São Paulo, Brasil.
+              </li>
+              <li>
+                <strong>Vercel</strong> (servidor web): empresa de EE.UU.
+              </li>
+              <li>
+                <strong>Proveedor de correo</strong> (actualmente Google, EE.UU.): envía el enlace
+                de acceso a tu correo. No lleva datos de salud. Más adelante podría cambiar a otro
+                proveedor de EE.UU. (por ejemplo, Resend), que también se usa para avisos internos
+                al administrador, sin datos de salud.
+              </li>
+              <li>
+                <strong>Tu asistente de IA</strong> (por ejemplo, Claude de Anthropic, EE.UU.): lo
+                que le preguntes sobre tus datos viaja a ese asistente, que recibe resúmenes y
+                series reducidas. Queda sujeto a los términos y la política de privacidad de su
+                proveedor, que tú eliges.
+              </li>
+            </ul>
+            <p>
+              Esto implica transferir datos a Brasil y a EE.UU. Al aceptar el consentimiento,
+              aceptas estas transferencias.
+            </p>
+
+            <h2 id="derechos" className="scroll-mt-28">
+              Tus derechos
+            </h2>
+            <p>
+              Tienes derecho de acceso, rectificación, supresión, oposición, portabilidad y bloqueo
+              de tus datos personales.
+            </p>
+            <ul>
+              <li>
+                Para ejercerlos, escribe a <strong>{CONTACT_EMAIL}</strong>. Por ahora el acceso y
+                la portabilidad (recibir una copia de tus datos) se atienden a mano por correo.
+              </li>
+              <li>
+                Revocar el acceso de tu asistente cuando quieras en{" "}
                 <Link href="/conexiones">Conexiones activas</Link>.
               </li>
               <li>
@@ -178,9 +245,8 @@ export default function Terms() {
             </h2>
             <p>
               Para dudas generales, abre un issue en el repositorio público del proyecto en GitHub.
-              Para tus datos, no publiques nada personal ahí: usa{" "}
-              <Link href="/cuenta">Mi cuenta</Link> o escribe directamente al administrador que creó
-              tu cuenta.
+              Para tus datos, no publiques nada personal ahí: escribe a {CONTACT_EMAIL} o usa{" "}
+              <Link href="/cuenta">Mi cuenta</Link>.
             </p>
           </article>
         </main>

@@ -9,7 +9,7 @@ Un **servidor MCP remoto** (con OAuth) que conecta los datos de la MiniMed 780G 
 
 **Por qué solo MCP:** CareLink ya tiene monitoreo, gráficos e informes. Lo que falta es poder **conversar** con los datos y recibir observaciones útiles. El razonamiento, los gráficos (artifacts) y la lectura de fotos los hace Claude. Nosotros aportamos datos limpios y análisis confiables.
 
-**Fase personal:** un único usuario de prueba. La escala (más usuarios, pool de cuentas Care Partner, legal, planes pagos) se ve después (Etapa 5+). Una web completa queda como posibilidad futura, no comprometida.
+**Fase experimental abierta, no comercial (ADR-0025):** empezó con un único usuario de prueba; el registro abierto y el onboarding guiado están en curso (Etapa 5). Planes pagos y escala mayor se ven después. Una web completa queda como posibilidad futura, no comprometida.
 
 **Componentes:**
 - `apps/mcp`: Next.js mínimo. Contiene el endpoint MCP, el login (magic link), la pantalla de consentimiento OAuth y "Conexiones activas". **No tiene dashboard ni chat para usuarios.** Solo tiene una demo pública (`/probar`) con datos sintéticos y límite por IP, para probar el MCP sin cuenta y para probar los PRs (ADR-0022).
@@ -90,6 +90,7 @@ Un **servidor MCP remoto** (con OAuth) que conecta los datos de la MiniMed 780G 
 | 22 | **Demo pública del MCP** (`/probar`) con datos sintéticos y límite de 10 preguntas por IP al día (200 en total), para probar sin cuenta y probar los PRs (excepción acotada al ADR-0012) | [0022](adr/0022-demo-publica-del-mcp.md) |
 | 23 | **Landing pública** en `/` con la demo integrada, `/terminos` y un sistema visual propio (Tailwind v4, morado sobre negro); la demo muestra solo la conversación | [0023](adr/0023-landing-y-sistema-visual.md) |
 | 24 | **Preferencias de recordatorio:** la persona guarda cada cuántos días cambia el set; el MCP lo pregunta si falta (amplía el ADR-0013) | [0024](adr/0024-preferencias-de-recordatorio.md) |
+| 25 | **Onboarding automático** (Etapa 5): registro abierto con magic link y vínculo CareLink guiado, semiautomático (el admin envía las solicitudes en tandas); fase experimental abierta, no comercial | [0025](adr/0025-onboarding-automatico.md) |
 
 ## 4. Arquitectura
 
@@ -297,7 +298,7 @@ Tamaños: S ≈ 1 sesión · M ≈ 2-3 sesiones · L ≈ 4+ sesiones.
 
 - Otros usuarios:
   - pool de cuentas Care Partner;
-  - onboarding mínimo;
+  - onboarding mínimo (**en curso**, ADR-0025);
   - opción B, si el spike la valida.
 - Revisión legal: ToS de Medtronic y Ley 21.719 (consentimiento, transferencias internacionales, derechos ARCO).
 - KEK en un KMS. Pasar a Vercel Pro y Supabase Pro antes de cobrar.

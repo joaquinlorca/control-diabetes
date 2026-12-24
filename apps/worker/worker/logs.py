@@ -27,6 +27,16 @@ INT_FIELDS = frozenset(
         "kek_version",
         "failures",
         "accounts",
+        "matched",
+        "expired",
+        "unmatched",
+        "assigned",
+        "queued",
+        "waiting",
+        "marked",
+        "already_sent",
+        "missing",
+        "free_slots",
     }
 )
 BOOL_FIELDS = frozenset({"token_refreshed", "clock_offset_mismatch", "ok", "alert_sent"})

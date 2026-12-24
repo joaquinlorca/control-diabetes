@@ -67,6 +67,13 @@ class Credential:
 
 
 @dataclass(frozen=True)
+class PendingRequest:
+    user_id: UUID
+    username_norm: str
+    sent_at: datetime
+
+
+@dataclass(frozen=True)
 class LinkTarget:
     user_id: UUID
     patient_username: str
@@ -327,16 +334,18 @@ def profile_exists(conn: Conn, user_id: UUID) -> bool:
     return conn.execute("select 1 from public.profiles where user_id = %s", (user_id,)).fetchone() is not None
 
 
-def upsert_account(conn: Conn, label: str, country: str, role: str | None) -> UUID:
+def upsert_account(conn: Conn, label: str, country: str, role: str | None, display_name: str | None = None) -> UUID:
     row = conn.execute(
         """
-        insert into private.carepartner_accounts (label, country, role) values (%s, %s, %s)
+        insert into private.carepartner_accounts (label, country, role, display_name)
+        values (%(label)s, %(country)s, %(role)s, coalesce(%(display)s, 'Glico'))
         on conflict (label) do update
            set country = excluded.country, role = coalesce(excluded.role, private.carepartner_accounts.role),
+               display_name = coalesce(%(display)s, private.carepartner_accounts.display_name),
                status = 'active', consecutive_failures = 0, last_error_code = null, last_alerted_at = null
         returning id
         """,
-        (label, country, role),
+        {"label": label, "country": country, "role": role, "display": display_name},
     ).fetchone()
     assert row is not None
     return UUID(str(row["id"]))
@@ -390,4 +399,218 @@ def upsert_link(conn: Conn, user_id: UUID, credential_id: UUID, patient_username
     conn.execute("update public.profiles set timezone = %s where user_id = %s", (timezone, user_id))
     conn.execute(
         "update public.sync_state set status = 'pending', last_attempt_at = null where user_id = %s", (user_id,)
+    )
+
+
+# -- onboarding discovery (ADR-0025) -----------------------------------------------------------
+def discovery_due_accounts(conn: Conn, now: datetime) -> list[UUID]:
+    rows = conn.execute("select carepartner_account_id from private.discovery_due_accounts(%s)", (now,)).fetchall()
+    return [r["carepartner_account_id"] for r in rows]
+
+
+def touch_discovery(conn: Conn, account_id: UUID, now: datetime) -> None:
+    conn.execute("update private.carepartner_accounts set last_discovery_at = %s where id = %s", (now, account_id))
+
+
+def request_sent_for_account(conn: Conn, account_id: UUID) -> list[PendingRequest]:
+    rows = conn.execute(
+        """select user_id, lower(btrim(patient_username)) as username_norm, sent_at
+             from private.onboarding_requests
+            where carepartner_account_id = %s and status = 'request_sent'""",
+        (account_id,),
+    ).fetchall()
+    return [PendingRequest(r["user_id"], r["username_norm"], r["sent_at"]) for r in rows]
+
+
+def linked_usernames(conn: Conn, credential_id: UUID) -> set[str]:
+    """Normalized usernames already followed through this credential (active links)."""
+    rows = conn.execute(
+        """select lower(btrim(patient_username)) as u from private.user_source_links
+            where credential_id = %s and status = 'active'""",
+        (credential_id,),
+    ).fetchall()
+    return {r["u"] for r in rows}
+
+
+def complete_onboarding(conn: Conn, user_id: UUID, credential_id: UUID, patient_username: str, timezone: str) -> bool:
+    """The patient approved the follow request: close the onboarding and create the link.
+
+    The onboarding row goes first: if it is no longer request_sent (the user
+    deleted the account or it expired meanwhile) no link is created.
+    """
+    with conn.transaction():
+        cur = conn.execute(
+            """update private.onboarding_requests set status = 'linked', linked_at = now()
+                where user_id = %s and status = 'request_sent'""",
+            (user_id,),
+        )
+        if cur.rowcount != 1:
+            return False
+        upsert_link(conn, user_id, credential_id, patient_username, timezone)
+    return True
+
+
+def expire_onboardings(conn: Conn, now: datetime) -> int:
+    """request_sent older than 14 days: the patient never approved it."""
+    cur = conn.execute(
+        """update private.onboarding_requests set status = 'expired'
+            where status = 'request_sent'
+              and coalesce(sent_at, requested_at) < %(now)s - interval '14 days'""",
+        {"now": now},
+    )
+    return cur.rowcount
+
+
+# -- admin onboarding tools and ops notices (ADR-0025) -------------------------------------------
+@dataclass(frozen=True)
+class PoolAccount:
+    id: UUID
+    label: str
+    display_name: str
+    status: str
+    free_slots: int
+
+
+def reactivate_link_states(conn: Conn, credential_id: UUID) -> None:
+    """After a re-login: users stuck in needs_relogin on this credential are due again. Links untouched."""
+    conn.execute(
+        """update public.sync_state s set status = 'pending', last_attempt_at = null
+             from private.user_source_links l
+            where l.user_id = s.user_id and l.credential_id = %s and l.status = 'active'
+              and s.status = 'needs_relogin'""",
+        (credential_id,),
+    )
+
+
+def assign_waiting(conn: Conn) -> int:
+    """no_capacity -> queued on the active account with the most free slots, oldest request first.
+
+    Locks the eligible accounts like request_carelink_link, so it never exceeds capacity.
+    """
+    assigned = 0
+    with conn.transaction():
+        conn.execute(
+            """select 1 from private.carepartner_accounts
+                where status = 'active' and country = 'CL' order by id for update"""
+        )
+        # skip locked: request_carelink_link locks the user's row before the accounts;
+        # waiting on it here (accounts already locked) could deadlock. A skipped row
+        # is being replaced by its user right now and is picked up next time.
+        waiting = conn.execute(
+            """select user_id from private.onboarding_requests
+                where status = 'no_capacity' order by requested_at, user_id for update skip locked"""
+        ).fetchall()
+        for w in waiting:
+            acc = conn.execute(
+                """select id from private.carepartner_accounts
+                    where status = 'active' and country = 'CL' and private.account_free_slots(id) > 0
+                    order by private.account_free_slots(id) desc, label limit 1"""
+            ).fetchone()
+            if acc is None:
+                break
+            conn.execute(
+                """update private.onboarding_requests set status = 'queued', carepartner_account_id = %s
+                    where user_id = %s and status = 'no_capacity'""",
+                (acc["id"], w["user_id"]),
+            )
+            assigned += 1
+    return assigned
+
+
+def pool_accounts(conn: Conn) -> list[PoolAccount]:
+    rows = conn.execute(
+        """select id, label, display_name, status, private.account_free_slots(id) as free_slots
+             from private.carepartner_accounts where status <> 'disabled' order by label"""
+    ).fetchall()
+    return [PoolAccount(r["id"], r["label"], r["display_name"], r["status"], int(r["free_slots"])) for r in rows]
+
+
+def queued_usernames(conn: Conn, account_id: UUID) -> list[str]:
+    """Only for the admin's terminal (/admin/pending). Never log the result."""
+    rows = conn.execute(
+        """select patient_username from private.onboarding_requests
+            where carepartner_account_id = %s and status = 'queued' order by requested_at, user_id""",
+        (account_id,),
+    ).fetchall()
+    return [r["patient_username"] for r in rows]
+
+
+def waiting_count(conn: Conn) -> int:
+    row = conn.execute("select count(*) as n from private.onboarding_requests where status = 'no_capacity'").fetchone()
+    return int(row["n"]) if row else 0
+
+
+def account_id_by_label(conn: Conn, label: str) -> UUID | None:
+    row = conn.execute("select id from private.carepartner_accounts where label = %s", (label,)).fetchone()
+    return UUID(str(row["id"])) if row else None
+
+
+def mark_requests_sent(conn: Conn, account_id: UUID, usernames_norm: Sequence[str], now: datetime) -> tuple[int, int]:
+    """Listed rows still queued on the account -> request_sent; the account -> relogin_expected.
+
+    Returns (marked, already_sent): already_sent counts listed usernames that were
+    request_sent on this account before the call (a re-run of mark_sent.py), so
+    they are not reported as missing.
+
+    The admin used the pool account in the CareLink Connect app, which ends the
+    worker's session: sync and discovery skip the account until the re-login.
+    """
+    with conn.transaction():
+        row = conn.execute(
+            """select count(*)::int as n from private.onboarding_requests
+                where carepartner_account_id = %(acc)s and status = 'request_sent'
+                  and lower(btrim(patient_username)) = any(%(names)s)""",
+            {"acc": account_id, "names": list(usernames_norm)},
+        ).fetchone()
+        already_sent = int(row["n"]) if row else 0
+        cur = conn.execute(
+            """update private.onboarding_requests set status = 'request_sent', sent_at = %(now)s
+                where carepartner_account_id = %(acc)s and status = 'queued'
+                  and lower(btrim(patient_username)) = any(%(names)s)""",
+            {"now": now, "acc": account_id, "names": list(usernames_norm)},
+        )
+        marked = cur.rowcount
+        conn.execute(
+            """update private.carepartner_accounts set status = 'relogin_expected'
+                where id = %s and status <> 'disabled'""",
+            (account_id,),
+        )
+    return marked, already_sent
+
+
+def queued_by_account(conn: Conn) -> list[tuple[str, int]]:
+    rows = conn.execute(
+        """select a.label, count(*)::int as n
+             from private.onboarding_requests r join private.carepartner_accounts a on a.id = r.carepartner_account_id
+            where r.status = 'queued' group by a.label order by a.label"""
+    ).fetchall()
+    return [(r["label"], int(r["n"])) for r in rows]
+
+
+def pool_free_slots(conn: Conn) -> int:
+    row = conn.execute(
+        """select coalesce(sum(greatest(private.account_free_slots(id), 0)), 0)::int as n
+             from private.carepartner_accounts where status <> 'disabled'"""
+    ).fetchone()
+    return int(row["n"]) if row else 0
+
+
+def should_alert(conn: Conn, kind: str, now: datetime) -> bool:
+    """Claim the notice for this kind: True at most once every 24 h (private.ops_alerts).
+
+    Atomic, so two concurrent passes never both send it. Call release_alert if the send failed.
+    """
+    row = conn.execute(
+        """insert into private.ops_alerts as o (kind, last_sent_at) values (%(kind)s, %(now)s)
+           on conflict (kind) do update set last_sent_at = excluded.last_sent_at
+            where o.last_sent_at is null or o.last_sent_at <= excluded.last_sent_at - interval '24 hours'
+           returning kind""",
+        {"kind": kind, "now": now},
+    ).fetchone()
+    return row is not None
+
+
+def release_alert(conn: Conn, kind: str, claimed_at: datetime) -> None:
+    conn.execute(
+        "update private.ops_alerts set last_sent_at = null where kind = %s and last_sent_at = %s", (kind, claimed_at)
     )

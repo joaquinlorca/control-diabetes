@@ -168,6 +168,9 @@ class FakeCareLink:
     data_status: int | None = None
     calls: list[str] = field(default_factory=list)
     issued: int = 0
+    patients: list[dict[str, Any]] = field(
+        default_factory=lambda: [{"username": SYNTHETIC_PATIENT, "firstName": "SYNTHETIC", "isDeleted": False}]
+    )
 
     def issue(self) -> dict[str, str]:
         self.issued += 1
@@ -232,9 +235,7 @@ class FakeCareLink:
                 },
             )
         if url == CARELINK_BASE + "/links/patients":
-            return httpx.Response(
-                200, json=[{"username": SYNTHETIC_PATIENT, "firstName": "SYNTHETIC", "isDeleted": False}]
-            )
+            return httpx.Response(200, json=self.patients)
         if url == CUMULUS_BASE + "/display/message":
             if self.data_status is not None:
                 return httpx.Response(self.data_status, json={})

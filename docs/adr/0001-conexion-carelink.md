@@ -33,3 +33,8 @@
 - **El refresh token rota en cada renovación** y sobrevivió al menos ~49 h sin uso. El access token dura 3 h.
 - **No se sabe si hay un vencimiento absoluto** (por ejemplo, volver a loguearse cada N días aunque se use). El worker lo detecta: si CareLink rechaza la renovación (401/403), marca la conexión como `needs_relogin`, deja de reintentar y avisa al admin.
 - Según el upstream, un login nuevo invalida las sesiones anteriores de esa cuenta. Por eso la cuenta del servicio no se abre en ningún celular ni en dos procesos a la vez.
+
+## Actualización 2026-12-17
+
+- **El cuidador inicia la solicitud.** El vínculo lo envía la cuenta Care Partner al usuario CareLink del paciente, y el paciente la aprueba en MiniMed Mobile (observado al vincular `cp-01`). El endpoint para enviar la solicitud sigue sin documentarse: por ahora la envía el admin a mano (ADR-0025).
+- **`username` ≠ correo.** El `username` de `/links/patients` es el nombre de usuario de CareLink, no el correo al que se envió la solicitud. Se empareja por igualdad exacta (normalizada) con ese valor.

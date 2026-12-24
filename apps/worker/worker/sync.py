@@ -12,6 +12,7 @@ from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from typing import Any
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
@@ -23,6 +24,7 @@ from carelink import (
     CareLinkClient,
     ProtocolError,
     RefreshRefused,
+    RegionConfig,
     TokenBundle,
     TransientError,
     access_token_claims,
@@ -38,6 +40,7 @@ from worker.normalize import normalize
 REFRESH_MARGIN_SECONDS = 600
 ALERT_AFTER_FAILURES = 3
 CAS_WRITE_ATTEMPTS = 3
+LOW_CAPACITY_THRESHOLD = 2  # total free slots in the pool (ADR-0025)
 
 
 class CasConflict(RuntimeError):
@@ -115,16 +118,14 @@ def sync_account(
     account = db.load_account(conn, account_id)
     for link in links:
         db.mark_attempt(conn, link.user_id, started)
-    state = _AccountRun(conn, deps, account)
+    state = AccountRun(conn, deps, account)
     try:
         state.run(links, summary)
     except RefreshRefused as e:
-        db.mark_needs_relogin(conn, account_id, state.credential_id or links[0].credential_id)
-        _account_run_row(conn, deps, account, started, "refresh_refused", f"refresh_refused_{e.status_code}", state)
+        handle_refresh_refused(
+            conn, deps, account, state.credential_id or links[0].credential_id, started, state, e, "sync_account"
+        )
         summary.add("refresh_refused")
-        log_event("sync_account", outcome="refresh_refused", account=account.label, status_code=e.status_code)
-        if deps.alert("needs_relogin", account.label, "refresh_refused"):
-            db.mark_alerted(conn, account_id, deps.now())
     except TransientError as e:
         _fail(conn, deps, account, started, "transient_error", "carelink_unreachable", state, summary, e.status_code)
     except CasConflict:
@@ -137,7 +138,7 @@ def sync_account(
         db.release_lease(conn, account_id, lease)
 
 
-class _AccountRun:
+class AccountRun:
     def __init__(self, conn: db.Conn, deps: SyncDeps, account: db.Account) -> None:
         self.conn = conn
         self.deps = deps
@@ -167,15 +168,31 @@ class _AccountRun:
         self.refreshed = True
         log_event("token_refreshed", account=self.account.label)
 
-    def run(self, links: list[db.DueLink], summary: SyncSummary) -> None:
+    def open(self) -> RegionConfig:
+        """Decrypt the account token and refresh it (stored first, CAS) if it expires soon."""
         cred = db.load_credential(self.conn, self.account.id)
         self.credential_id, self.version = cred.id, cred.version
         self.bundle = TokenBundle.from_json(decrypt(cred.secret, self.deps.keys, credential_aad(str(cred.id))))
-        client = self.deps.carelink
-        cfg = client.config(self.account.country)
-
+        cfg = self.deps.carelink.config(self.account.country)
         if access_token_expires_in(self.bundle) < REFRESH_MARGIN_SECONDS:
             self._refresh(cfg)
+        return cfg
+
+    def get_patients(self, cfg: RegionConfig) -> list[dict[str, Any]]:
+        """/links/patients, retrying once after a refresh on 401/403."""
+        assert self.bundle is not None
+        try:
+            return self.deps.carelink.get_patients(cfg, self.bundle)
+        except AuthError:
+            if self.refreshed:
+                raise
+            self._refresh(cfg)
+            return self.deps.carelink.get_patients(cfg, self.bundle)
+
+    def run(self, links: list[db.DueLink], summary: SyncSummary) -> None:
+        client = self.deps.carelink
+        cfg = self.open()
+        assert self.bundle is not None
 
         role = self.account.role
         if role is None:
@@ -249,6 +266,24 @@ class _AccountRun:
             _maybe_alert(self.conn, self.deps, self.account, failures, "link_error")
 
 
+def handle_refresh_refused(
+    conn: db.Conn,
+    deps: SyncDeps,
+    account: db.Account,
+    credential_id: UUID,
+    started: datetime,
+    state: AccountRun,
+    e: RefreshRefused,
+    event: str,
+) -> None:
+    """CareLink refused the refresh token: needs_relogin, one run row, one admin alert (ADR-0010)."""
+    db.mark_needs_relogin(conn, account.id, credential_id)
+    _account_run_row(conn, deps, account, started, "refresh_refused", f"refresh_refused_{e.status_code}", state)
+    log_event(event, outcome="refresh_refused", account=account.label, status_code=e.status_code)
+    if deps.alert("needs_relogin", account.label, "refresh_refused"):
+        db.mark_alerted(conn, account.id, deps.now())
+
+
 def _account_run_row(
     conn: db.Conn,
     deps: SyncDeps,
@@ -256,7 +291,7 @@ def _account_run_row(
     started: datetime,
     outcome: str,
     code: str,
-    state: _AccountRun,
+    state: AccountRun,
 ) -> None:
     db.insert_sync_run(
         conn,
@@ -277,7 +312,7 @@ def _fail(
     started: datetime,
     outcome: str,
     code: str,
-    state: _AccountRun,
+    state: AccountRun,
     summary: SyncSummary,
     status_code: int | None = None,
 ) -> None:
@@ -299,3 +334,38 @@ def _maybe_alert(conn: db.Conn, deps: SyncDeps, account: db.Account, failures: i
     # Exactly once per episode: the counter resets on the first success.
     if failures == ALERT_AFTER_FAILURES and deps.alert("consecutive_failures", account.label, code):
         db.mark_alerted(conn, account.id, deps.now())
+
+
+# -- ops notices at the end of a pass (ADR-0025) ------------------------------------------------
+def notify_once(conn: db.Conn, deps: SyncDeps, kind: str, label: str, code: str) -> bool:
+    """Send an admin notice at most once per kind every 24 h. Label and code never carry usernames."""
+    claimed_at = deps.now()
+    if not db.should_alert(conn, kind, claimed_at):
+        return False
+    if deps.alert(kind, label, code):
+        return True
+    db.release_alert(conn, kind, claimed_at)  # failed: try again on the next pass
+    return False
+
+
+def send_ops_notices(conn: db.Conn, deps: SyncDeps) -> None:
+    """Onboarding requests waiting for the admin, requests without a slot, and a pool running out of slots.
+
+    First, no_capacity requests move to queued if an active account has room
+    (only when there are any: one count query otherwise).
+    """
+    assigned = 0
+    waiting = db.waiting_count(conn)
+    if waiting > 0:
+        assigned = db.assign_waiting(conn)
+        waiting = db.waiting_count(conn) if assigned else waiting
+    queued = db.queued_by_account(conn)
+    total = sum(n for _, n in queued)
+    if total > 0:
+        notify_once(conn, deps, "onboarding_queued", ", ".join(label for label, _ in queued), str(total))
+    if waiting > 0:
+        notify_once(conn, deps, "onboarding_waiting", "pool", str(waiting))
+    free = db.pool_free_slots(conn)
+    if free < LOW_CAPACITY_THRESHOLD:
+        notify_once(conn, deps, "low_capacity", "pool", str(free))
+    log_event("ops_notices", queued=total, assigned=assigned, waiting=waiting, free_slots=free)
