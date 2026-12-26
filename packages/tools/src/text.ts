@@ -26,7 +26,7 @@ export const TOOL_SAFETY =
  */
 export const CARELINK_LINK_STEPS = [
   "1) En la página del conector, en /conectar (con la misma cuenta con la que autorizó a Claude), escribe su nombre de usuario de CareLink. Es el nombre de usuario, no el correo: si entra a CareLink con el correo y no lo conoce, puede recuperarlo con «¿Ha olvidado su nombre de usuario?» en la pantalla de inicio de sesión de CareLink.",
-  "2) Glico le envía una solicitud de seguimiento desde una cuenta de cuidador llamada «Glico» seguida de un número (por ejemplo, «Glico 01»). Las solicitudes se envían en tandas, normalmente en menos de 24 h; mientras tanto /conectar muestra que está en cola y después que la solicitud fue enviada.",
+  "2) Glico le envía una solicitud de seguimiento desde un correo de Glico, que es una cuenta de cuidador de Glico. Las solicitudes se envían en tandas, normalmente en menos de 24 h; mientras tanto /conectar muestra que está en cola y después que la solicitud fue enviada.",
   "3) Aprueba esa solicitud en la app MiniMed Mobile; /conectar muestra cómo hacerlo.",
   "4) Glico detecta la aprobación solo y empieza a sincronizar en unos minutos. No hay que hacer nada más.",
   "La solicitud vence a los 14 días: si vence, puede volver a pedirla en /conectar. No le pidas que escriba su nombre de usuario en el chat: va solo en /conectar.",

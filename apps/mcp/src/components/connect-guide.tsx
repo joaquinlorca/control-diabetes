@@ -87,7 +87,10 @@ export function ConnectGuide({ mcpUrl }: { mcpUrl: string }) {
               </p>
             </Item>
             <Item title="Te enviamos una solicitud desde un correo de Glico">
-              <p>Las enviamos en tandas, normalmente en menos de 24 h.</p>
+              <p>
+                Es una cuenta de cuidador de Glico. Las enviamos en tandas, normalmente en menos de
+                24 h.
+              </p>
               <div className="flex flex-wrap items-center gap-1.5">
                 <Chip>En cola</Chip>
                 <span aria-hidden="true" className="text-xs text-faint">
