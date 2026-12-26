@@ -58,7 +58,7 @@ describe("MCP handler", () => {
     }
   });
 
-  it("lists the five Spanish prompts", async () => {
+  it("lists the six Spanish prompts", async () => {
     const { body } = await rpc(handler, "prompts/list");
     expect(body.result.prompts.map((p: { name: string }) => p.name)).toEqual([
       "como_estuvo_mi_dia",
@@ -66,6 +66,7 @@ describe("MCP handler", () => {
       "preparar_consulta",
       "voy_a_comer",
       "revision_de_la_manana",
+      "conectar_mi_bomba",
     ]);
   });
 

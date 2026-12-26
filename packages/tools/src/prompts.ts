@@ -8,6 +8,7 @@
 import { addDays, localDate } from "@cd/analytics";
 import { z } from "zod";
 import type { ToolContext } from "./registry";
+import { CARELINK_LINK_STEPS } from "./text";
 
 export interface PromptDefinition<A extends z.ZodObject = z.ZodObject> {
   name: string;
@@ -134,10 +135,27 @@ export const morningReview: PromptDefinition = {
   },
 };
 
+export const connectMyPump: PromptDefinition = {
+  name: "conectar_mi_bomba",
+  title: "Conectar mi bomba",
+  description:
+    "Guía paso a paso para conectar la cuenta de CareLink (MiniMed 780G) con Glico y revisa si ya llegan datos.",
+  async build() {
+    return [
+      "Ayúdame a conectar mi bomba MiniMed 780G (mi cuenta de CareLink) con este conector.",
+      "Primero usa get_current_status para ver si ya llegan datos. Si hay lecturas, dime que ya está conectada y cuándo fue el último dato.",
+      `Si no hay lecturas, guíame con estos pasos, de a uno, preguntándome en cuál voy antes de seguir: ${CARELINK_LINK_STEPS}`,
+      "Si me atasco en el nombre de usuario, explícame cómo recuperarlo. Si la solicitud no aparece en MiniMed Mobile, recuérdame que se envía en tandas y que /conectar muestra en qué etapa va.",
+      LIMITS,
+    ].join("\n\n");
+  },
+};
+
 export const PROMPTS: readonly PromptDefinition[] = [
   howWasMyDay,
   compareWeeks,
   prepareForDoctor,
   aboutToEat,
   morningReview,
+  connectMyPump,
 ] as unknown as readonly PromptDefinition[];

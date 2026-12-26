@@ -7,7 +7,7 @@ Te llega un aviso por correo, como máximo uno por tipo cada 24 h, cuando:
 - hay solicitudes en cola (`onboarding_queued`): toca hacer una tanda;
 - hay solicitudes esperando cupo (`onboarding_waiting`): ninguna cuenta activa tiene espacio, toca crear una cuenta nueva del pool. El worker reasigna solo las solicitudes sin cupo en cada pasada, en cuanto hay espacio en una cuenta `active`;
 - quedan menos de 2 cupos libres en el pool (`low_capacity`): toca crear una cuenta nueva del pool;
-- el worker ve pacientes en una cuenta del pool que no coinciden con ninguna solicitud ni vínculo (`unmatched_patients`): revisa la app y deja de seguir a quien no corresponda.
+- el worker ve pacientes en una cuenta del pool que no coinciden con ninguna solicitud ni vínculo (`unmatched_patients`): revisa la app y deja de seguir a quien no corresponda. Pasa también cuando una persona desconecta su CareLink desde Mi cuenta (ADR-0026): esas personas quedan en `private.pending_unfollows`.
 
 Los avisos solo traen conteos y etiquetas de cuenta, nunca nombres de usuario. Los nombres de usuario aparecen **solo** en la terminal cuando corres `pending.py`. No los pegues en un chat, un ticket ni un commit.
 

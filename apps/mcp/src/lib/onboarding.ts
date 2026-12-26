@@ -36,10 +36,13 @@ const MESSAGES: Record<string, string> = {
   looks_like_email:
     "Eso parece un correo. Necesitamos tu nombre de usuario de CareLink, que no es tu correo.",
   already_linked: "Ya tienes CareLink conectado.",
-  request_in_progress: `Ya hay una solicitud en curso. Si el usuario estaba mal, escríbenos a ${CONTACT_EMAIL} o espera: la solicitud vence sola en 14 días.`,
+  request_in_progress:
+    "Ya hay una solicitud en curso. Si el usuario estaba mal, cancélala en esta página y envíala de nuevo.",
   username_taken: `Ese usuario de CareLink ya está en uso por otra cuenta. Si es tuyo, escríbenos a ${CONTACT_EMAIL} y lo resolvemos.`,
   consent_required: "Primero acepta el consentimiento.",
   not_authenticated: "Tu sesión expiró. Entra de nuevo.",
+  cancel_failed: "No se pudo cancelar. Intenta de nuevo.",
+  disconnect_failed: "No se pudo desconectar. Intenta de nuevo.",
 };
 
 /** Error codes raised by the onboarding RPCs (P0001, the code is the message). */

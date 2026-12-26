@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { headers } from "next/headers";
-import { CopyField } from "@/components/copy-field";
+import { ConnectGuide } from "@/components/connect-guide";
 import { DemoSection } from "@/components/demo-section";
 import { HeroChat } from "@/components/hero-chat";
 import { Reveal, RevealWords } from "@/components/reveal";
@@ -33,21 +33,6 @@ const FEATURES = [
   },
 ];
 
-const STEPS = [
-  {
-    title: "Agrega el conector",
-    text: "En Claude, abre Configuración → Conectores → Agregar conector personalizado.",
-  },
-  {
-    title: "Pega la URL",
-    text: "Usa la dirección de abajo. El plan Free de Claude permite un conector personalizado.",
-  },
-  {
-    title: "Entra y autoriza",
-    text: "Inicia sesión con tu correo, acepta el consentimiento y autoriza a Claude. Listo: pregúntale.",
-  },
-];
-
 export default async function Home({
   searchParams,
 }: {
@@ -59,7 +44,7 @@ export default async function Home({
   return (
     <>
       <SiteHeader />
-      <main className="relative overflow-hidden">
+      <main className="relative overflow-x-clip">
         {borrada ? (
           <p
             role="status"
@@ -144,42 +129,29 @@ export default async function Home({
         <section id="conectar" className="scroll-mt-20 px-4 py-24 sm:px-6 sm:py-32">
           <div className="mx-auto max-w-6xl">
             <div className="grid gap-12 lg:grid-cols-[1fr_1.1fr] lg:items-start">
-              <div>
+              <div className="lg:sticky lg:top-28">
                 <Reveal>
                   <p className="font-mono text-xs uppercase tracking-[0.2em] text-accent">
                     Conectar
                   </p>
                 </Reveal>
                 <RevealWords
-                  text="Tres pasos y le hablas a tus datos."
-                  accent={["tus", "datos."]}
+                  text="Así se conecta, de principio a fin."
+                  accent={["fin."]}
                   className="mt-4 text-3xl font-semibold tracking-tight sm:text-5xl"
                 />
                 <Reveal delay={200}>
                   <p className="mt-5 max-w-md leading-relaxed text-muted">
-                    Por ahora está en fase personal: solo pueden entrar cuentas creadas por el
-                    administrador.
+                    Crea tu cuenta con correo y contraseña. Nunca te pedimos la contraseña de
+                    CareLink.
+                  </p>
+                  <p className="mt-3 max-w-md leading-relaxed text-muted">
+                    Sigue estos pasos para conectarte. También puedes conectar Claude primero e
+                    incluso preguntarle cómo conectar la bomba.
                   </p>
                 </Reveal>
               </div>
-              <div className="space-y-4">
-                {STEPS.map((s, i) => (
-                  <Reveal key={s.title} delay={i * 120}>
-                    <div className="flex gap-5 rounded-2xl border border-line bg-surface/70 p-5">
-                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-accent-strong font-mono text-sm font-medium text-white shadow-lg shadow-accent-deep/40">
-                        {i + 1}
-                      </div>
-                      <div>
-                        <h3 className="font-medium">{s.title}</h3>
-                        <p className="mt-1 text-sm leading-relaxed text-muted">{s.text}</p>
-                      </div>
-                    </div>
-                  </Reveal>
-                ))}
-                <Reveal delay={400}>
-                  <CopyField label="URL del conector" value={`${origin}/api/mcp`} />
-                </Reveal>
-              </div>
+              <ConnectGuide mcpUrl={`${origin}/api/mcp`} />
             </div>
           </div>
         </section>

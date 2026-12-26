@@ -420,6 +420,7 @@ export type Database = {
     Functions: {
       cancel_my_onboarding: { Args: never; Returns: undefined }
       delete_my_account: { Args: never; Returns: undefined }
+      disconnect_my_carelink: { Args: never; Returns: undefined }
       mcp_touch: { Args: { p_request_sync?: boolean }; Returns: Json }
       my_onboarding_status: { Args: never; Returns: Json }
       playground_take: { Args: { p_ip_hash: string }; Returns: Json }
