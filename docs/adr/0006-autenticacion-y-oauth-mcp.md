@@ -46,3 +46,8 @@ Decisiones de implementación:
 - **DCR:** se activa en el panel de Supabase (Authentication → OAuth Server), con la ruta de autorización `/oauth/consent` y el Site URL apuntando al proyecto `mcp`. Es una acción manual del admin.
 - ⚠️ No verificado todavía: que Claude.ai complete el flujo con DCR contra el OAuth Server de Supabase. Se prueba al conectar el conector (aceptación de la Etapa 2).
 - **Endurecimiento:** como el token OAuth tiene los mismos derechos que una sesión, `delete_my_account()` y `record_consent()` rechazan llamadas con `client_id` (función `app.is_oauth_client()`, migración `20261214004141`). Así, ni un conector ni quien obtenga su token puede borrar la cuenta ni aceptar el consentimiento en nombre de la persona: ambas acciones son solo web. Hay tests pgTAP. Las escrituras de anotaciones (Etapa 3) sí se permitirán desde el conector (ADR-0013).
+
+## Actualización 2026-12-26: correo + contraseña
+
+La web deja el enlace mágico y pasa a **correo + contraseña con confirmación por correo** (`/registro`, `/login`, `/recuperar`, `/nueva-clave`). Motivo: el enlace mágico obliga a abrir el correo en cada inicio de sesión y falla si se abre en otro navegador. Contraseña mínima de 8 caracteres (Supabase Auth la guarda con bcrypt; nosotros nunca la vemos ni la registramos). Todos los correos aterrizan en `/auth/confirm`, que verifica `token_hash` + `type` (funciona en cualquier navegador) y también acepta el `code` PKCE de las plantillas por defecto. Las plantillas en español están en `packages/db/supabase/templates`; en el plan Free solo se pueden subir con SMTP propio (`docs/runbooks/auth-emails.md`). Los usuarios que entraban con enlace crean su contraseña desde "¿Olvidaste tu contraseña?".
+

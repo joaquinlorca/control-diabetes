@@ -1,58 +1,52 @@
-import { cookies, headers } from "next/headers";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Turnstile } from "@/components/turnstile";
 import { PageShell } from "@/components/page-shell";
 import { btnPrimary, card, input, noticeError, noticeOk } from "@/components/ui";
+import { withError } from "@/lib/auth-flow";
 import { turnstileSiteKey } from "@/lib/env";
-import { NEXT_COOKIE, safeNext, withNext } from "@/lib/next-path";
+import { safeNext, withNext } from "@/lib/next-path";
 import { supabaseServer } from "@/lib/supabase/server";
 
 const LOGIN_ERRORS: Record<string, string> = {
-  email: "Escribe tu correo.",
+  fields: "Escribe tu correo y tu contraseña.",
   captcha: "Completa la verificación e intenta de nuevo.",
-  send: "No pudimos enviar el enlace. Espera un momento e intenta de nuevo.",
+  credentials: "Correo o contraseña incorrectos.",
+  unconfirmed:
+    "Primero confirma tu correo con el enlace que te enviamos. Si no te llegó, regístrate de nuevo con el mismo correo para reenviarlo.",
+  link: "El enlace no es válido o ya expiró. Intenta de nuevo.",
+  send: "No pudimos iniciar sesión. Espera un momento e intenta de nuevo.",
 };
 
-function loginError(next: string | null, code: keyof typeof LOGIN_ERRORS): string {
-  return withNext("/login", next) + (next ? "&" : "?") + `e=${code}`;
-}
-
-async function sendLink(formData: FormData) {
+async function signIn(formData: FormData) {
   "use server";
   const email = String(formData.get("email") ?? "").trim();
+  const password = String(formData.get("password") ?? "");
   const next = safeNext(String(formData.get("next") ?? ""));
-  if (!email) redirect(loginError(next, "email"));
+  const back = withNext("/login", next);
+  if (!email || !password) redirect(withError(back, "fields"));
   const captchaToken = String(formData.get("captcha_token") ?? "");
-  if (turnstileSiteKey() && !captchaToken) redirect(loginError(next, "captcha"));
-  const h = await headers();
-  const origin = `${h.get("x-forwarded-proto") ?? "https"}://${h.get("host") ?? ""}`;
-  // Remember where to go after the magic link (e.g. the OAuth consent of a
-  // connector) without adding query strings to the redirect URL allowlist.
-  const store = await cookies();
-  if (next) {
-    store.set(NEXT_COOKIE, next, {
-      httpOnly: true,
-      secure: true,
-      sameSite: "lax",
-      path: "/",
-      maxAge: 900,
-    });
-  } else {
-    store.delete(NEXT_COOKIE);
-  }
+  if (turnstileSiteKey() && !captchaToken) redirect(withError(back, "captcha"));
   const supabase = await supabaseServer();
-  // Open sign-up (ADR-0025): the account is created on first login, so an error
-  // here reveals nothing about which emails exist. Never log the email.
-  const { error } = await supabase.auth.signInWithOtp({
+  // Never log the email. The error does not say whether the account exists.
+  const { error } = await supabase.auth.signInWithPassword({
     email,
-    options: {
-      shouldCreateUser: true,
-      emailRedirectTo: `${origin}/auth/callback`,
-      ...(captchaToken ? { captchaToken } : {}),
-    },
+    password,
+    ...(captchaToken ? { options: { captchaToken } } : {}),
   });
-  if (error) redirect(loginError(next, "send"));
-  redirect("/login?sent=1");
+  if (error) {
+    const code =
+      error.code === "email_not_confirmed"
+        ? "unconfirmed"
+        : error.code === "invalid_credentials"
+          ? "credentials"
+          : error.code === "captcha_failed"
+            ? "captcha"
+            : "send";
+    redirect(withError(back, code));
+  }
+  // The consent page forwards to `next` once the current version is accepted.
+  redirect(withNext("/consentimiento", next));
 }
 
 export default async function Login({
@@ -69,41 +63,61 @@ export default async function Login({
       title="Iniciar sesión"
       intro={
         next?.startsWith("/oauth/consent")
-          ? "Para conectar Claude con tus datos, primero entra con tu correo."
-          : "Te enviamos un enlace a tu correo. Sin contraseñas."
+          ? "Para conectar Claude con tus datos, primero entra a tu cuenta."
+          : "Entra con tu correo y tu contraseña."
       }
     >
-      {params.sent ? (
-        <div className={noticeOk}>
-          Te enviamos un enlace para entrar. Ábrelo en este mismo navegador.
+      <form action={signIn} className={`${card} space-y-4 p-6`}>
+        {params.ok === "clave" ? (
+          <p className={noticeOk}>Contraseña actualizada. Ya puedes entrar.</p>
+        ) : null}
+        <div className="space-y-2">
+          <label htmlFor="email" className="text-sm font-medium">
+            Correo
+          </label>
+          <input
+            id="email"
+            name="email"
+            type="email"
+            required
+            autoComplete="email"
+            placeholder="tu@correo.com"
+            className={input}
+          />
         </div>
-      ) : (
-        <form action={sendLink} className={`${card} space-y-4 p-6`}>
-          <div className="space-y-2">
-            <label htmlFor="email" className="text-sm font-medium">
-              Correo
+        <div className="space-y-2">
+          <div className="flex items-baseline justify-between">
+            <label htmlFor="password" className="text-sm font-medium">
+              Contraseña
             </label>
-            <input
-              id="email"
-              name="email"
-              type="email"
-              required
-              autoComplete="email"
-              placeholder="tu@correo.com"
-              className={input}
-            />
+            <Link href="/recuperar" className="text-xs text-accent hover:underline">
+              ¿Olvidaste tu contraseña?
+            </Link>
           </div>
-          <input type="hidden" name="next" value={next ?? ""} />
-          {siteKey ? <Turnstile siteKey={siteKey} /> : null}
-          <button type="submit" className={`${btnPrimary} w-full`}>
-            Enviarme un enlace
-          </button>
-          {params.e ? (
-            <p className={noticeError}>{LOGIN_ERRORS[params.e] ?? LOGIN_ERRORS.send}</p>
-          ) : null}
-          <p className="text-xs text-faint">Si no tienes cuenta, se crea al entrar.</p>
-        </form>
-      )}
+          <input
+            id="password"
+            name="password"
+            type="password"
+            required
+            autoComplete="current-password"
+            className={input}
+          />
+        </div>
+        <input type="hidden" name="next" value={next ?? ""} />
+        {siteKey ? <Turnstile siteKey={siteKey} /> : null}
+        <button type="submit" className={`${btnPrimary} w-full`}>
+          Entrar
+        </button>
+        {params.e ? (
+          <p className={noticeError}>{LOGIN_ERRORS[params.e] ?? LOGIN_ERRORS.send}</p>
+        ) : null}
+        <p className="text-sm text-muted">
+          ¿No tienes cuenta?{" "}
+          <Link href={withNext("/registro", next)} className="text-accent hover:underline">
+            Regístrate
+          </Link>
+        </p>
+      </form>
     </PageShell>
   );
 }

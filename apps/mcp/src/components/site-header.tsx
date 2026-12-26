@@ -7,7 +7,6 @@ const NAV = [
   { href: "/#como-funciona", label: "Cómo funciona" },
   { href: "/#probar", label: "Pruébalo" },
   { href: "/#conectar", label: "Conectar" },
-  { href: "/terminos", label: "Términos" },
 ];
 
 /** Signed in -> "Mi cuenta"; otherwise "Iniciar sesión". Never breaks the page. */
