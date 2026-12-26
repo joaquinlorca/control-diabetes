@@ -193,7 +193,7 @@ Tamaños: S ≈ 1 sesión · M ≈ 2-3 sesiones · L ≈ 4+ sesiones.
 - **Estado (2026-12-13):** implementada y desplegada; en observación para los criterios que requieren tiempo.
   - ✅ Monorepo, CI (TS, Python, pgTAP, contrato SQL↔pydantic, drift de tipos), gitleaks.
   - ✅ Migraciones aplicadas en Supabase, RLS probado (local y en CI), borrado de cuenta verificado también en el proyecto remoto con un usuario sintético.
-  - ✅ Proyectos Vercel `control-diabetes-mcp` y `control-diabetes-worker` (`gru1`). pg_cron → worker firmado → Postgres como `carelink_worker`, de punta a punta.
+  - ✅ Proyectos Vercel `glico-mcp` y `glico-worker` (`gru1`). pg_cron → worker firmado → Postgres como `carelink_worker`, de punta a punta.
   - ✅ Cuenta Care Partner `cp-01` vinculada; primer sync real OK (24 h, sin desfase de reloj). Logs del worker revisados: sin tokens ni valores clínicos.
   - ⏳ 48 h continuas de datos, 8 días sin pausa de Supabase y CPU del worker < 25 % de la cuota: se revisan en un chequeo posterior.
   - ⏳ Backup semanal: falta que el admin cree el bucket R2, la llave `age` y los secretos de GitHub (ver `ops/backup/README.md`).

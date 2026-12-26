@@ -40,7 +40,7 @@
   - Quien la use debe tener **18 años o más**, y la app no puede estar dirigida a menores. La página lo dice, y la landing no debe apuntar a menores.
   - No se puede usar "en práctica clínica" ni "para dar consejo médico". La demo no da consejo médico: las instrucciones y descripciones prohíben recomendar dosis, y los datos son ficticios.
   - ⚠️ Zona gris: los términos dicen que la API es para desarrolladores con fines profesionales o de negocio, "no para uso de consumidores". Se interpreta como que el cliente de la API somos nosotros, no la persona que prueba la demo, pero no es una interpretación verificada por Google ni por un abogado. Si la demo crece, conviene pasar al tier de pago, que además no usa el contenido para entrenar.
-- **Secretos:** `GEMINI_API_KEY`, `ANTHROPIC_API_KEY` y `PLAYGROUND_IP_SALT` van solo en las variables de entorno del proyecto Vercel `control-diabetes-mcp`, nunca en `NEXT_PUBLIC_*` ni en el repo. No son la KEK ni la service role: el aislamiento del worker (principio 2) no cambia. La RPC usa la publishable key, como el resto de `apps/mcp`.
+- **Secretos:** `GEMINI_API_KEY`, `ANTHROPIC_API_KEY` y `PLAYGROUND_IP_SALT` van solo en las variables de entorno del proyecto Vercel `glico-mcp`, nunca en `NEXT_PUBLIC_*` ni en el repo. No son la KEK ni la service role: el aislamiento del worker (principio 2) no cambia. La RPC usa la publishable key, como el resto de `apps/mcp`.
 - **Producto:** la demo no reemplaza al MCP ni lo convierte en un chat. No analiza los datos de quien la usa, no recomienda dosis (las descripciones y las instrucciones del servidor son las mismas) y no es un sistema de alertas.
 
 ## Consecuencias
