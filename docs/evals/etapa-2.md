@@ -5,7 +5,7 @@ Estas pruebas no se pueden automatizar en CI porque dependen de Claude.ai y de l
 ## 1. Conectar en menos de 3 minutos
 
 1. En Claude.ai: Configuración → Conectores → Agregar conector personalizado.
-2. URL: `https://control-diabetes-mcp.vercel.app/api/mcp`
+2. URL: `https://glico-mcp.vercel.app/api/mcp`
 3. Claude abre el login. Entra con el magic link, acepta el consentimiento si te lo pide y autoriza en `/oauth/consent`.
 4. De vuelta en Claude, el conector aparece con 8 herramientas y 3 prompts.
 

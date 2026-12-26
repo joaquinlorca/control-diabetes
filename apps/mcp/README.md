@@ -36,7 +36,7 @@ Después corre `pnpm install` y luego `pnpm --filter @cd/mcp dev`, y abre <http:
 
 **Opción B, con Docker:** un Supabase local, útil si cambias migraciones o quieres un contador aparte. Primero corre `cd packages/db && supabase start -x studio,imgproxy,storage-api,realtime,edge-runtime,logflare,vector && supabase db reset`. Luego usa en `.env.local` la URL `http://127.0.0.1:54321` y la Publishable key de `supabase status`. Para reiniciar el contador, corre `supabase db reset`. El magic link local llega a Mailpit (<http://127.0.0.1:54324>).
 
-### Variables de entorno (proyecto Vercel `control-diabetes-mcp`)
+### Variables de entorno (proyecto Vercel `glico-mcp`)
 
 | Variable | Entorno | Qué es |
 |---|---|---|
@@ -51,15 +51,15 @@ Después corre `pnpm install` y luego `pnpm --filter @cd/mcp dev`, y abre <http:
 Cómo cargarlas sin imprimir valores (el valor se pega cuando el CLI lo pide):
 
 ```bash
-npx vercel@latest env add PLAYGROUND_IP_SALT production --sensitive --scope <equipo> --project control-diabetes-mcp
-npx vercel@latest env add GEMINI_API_KEY production --sensitive --scope <equipo> --project control-diabetes-mcp
+npx vercel@latest env add PLAYGROUND_IP_SALT production --sensitive --scope <equipo> --project glico-mcp
+npx vercel@latest env add GEMINI_API_KEY production --sensitive --scope <equipo> --project glico-mcp
 ```
 
 Las variables nuevas solo aplican a los deploys posteriores.
 
 ### Supabase Auth: redirect URLs de los previews
 
-Solo hace falta para entrar como admin en un preview. El magic link vuelve a `https://<host-del-preview>/auth/callback`, y Supabase solo acepta un `emailRedirectTo` que esté en **Redirect URLs** (proyecto `<ref>`). ✅ El 2026-12-16 se agregó el comodín `https://control-diabetes-*-<equipo>.vercel.app/**`. En los comodines de Supabase, `*` no cruza `.` ni `/`. El Site URL sigue siendo producción.
+Solo hace falta para entrar como admin en un preview. El magic link vuelve a `https://<host-del-preview>/auth/callback`, y Supabase solo acepta un `emailRedirectTo` que esté en **Redirect URLs** (proyecto `<ref>`). ✅ El 2026-12-16 se agregó el comodín `https://control-diabetes-*-<equipo>.vercel.app/**`, y el 2026-12-26 `https://glico-*-<equipo>.vercel.app/**` (los proyectos se renombraron). En los comodines de Supabase, `*` no cruza `.` ni `/`. El Site URL es producción: `https://glico-mcp.vercel.app`. El dominio anterior, `control-diabetes-mcp.vercel.app`, sigue activo para los conectores ya instalados.
 
 ### Vercel Deployment Protection
 
