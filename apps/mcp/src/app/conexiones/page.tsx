@@ -40,6 +40,7 @@ export default async function Connections({
 
   return (
     <PageShell
+      back={{ href: "/cuenta", label: "Mi cuenta" }}
       eyebrow="Cuenta"
       title="Conexiones activas"
       intro="Aplicaciones que pueden leer tus datos a través del conector. Al revocar, dejan de tener acceso de inmediato."
