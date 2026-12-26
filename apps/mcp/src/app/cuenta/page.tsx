@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { PageShell } from "@/components/page-shell";
-import { btnDanger, card, input, noticeError } from "@/components/ui";
+import { btnDanger, btnGhost, card, input, noticeError, noticeOk } from "@/components/ui";
 import { supabaseServer } from "@/lib/supabase/server";
 
 async function deleteAccount(formData: FormData) {
@@ -13,6 +13,18 @@ async function deleteAccount(formData: FormData) {
   await supabase.auth.signOut();
   redirect("/?borrada=1");
 }
+
+async function signOut() {
+  "use server";
+  const supabase = await supabaseServer();
+  await supabase.auth.signOut();
+  redirect("/");
+}
+
+const OK_MESSAGES: Record<string, string> = {
+  clave: "Contraseña actualizada.",
+  correo: "Correo actualizado.",
+};
 
 export default async function Account({
   searchParams,
@@ -28,6 +40,9 @@ export default async function Account({
   return (
     <PageShell eyebrow="Cuenta" title="Mi cuenta">
       <div className="space-y-5">
+        {params.ok && OK_MESSAGES[params.ok] ? (
+          <p className={noticeOk}>{OK_MESSAGES[params.ok]}</p>
+        ) : null}
         <Link
           href="/conectar"
           className={`${card} flex items-center justify-between p-5 transition hover:border-accent/40`}
@@ -54,6 +69,18 @@ export default async function Account({
             →
           </span>
         </Link>
+        <Link
+          href="/nueva-clave"
+          className={`${card} flex items-center justify-between p-5 transition hover:border-accent/40`}
+        >
+          <div>
+            <div className="font-medium">Cambiar contraseña</div>
+            <div className="mt-0.5 text-sm text-muted">Elige una contraseña nueva para entrar.</div>
+          </div>
+          <span className="text-accent" aria-hidden="true">
+            →
+          </span>
+        </Link>
         <form action={deleteAccount} className={`${card} space-y-4 border-danger/25 p-6`}>
           <h2 className="font-medium text-danger">Borrar mi cuenta y todos mis datos</h2>
           <p className="text-sm leading-relaxed text-muted">
@@ -75,6 +102,11 @@ export default async function Account({
               No se pudo borrar. Revisa la confirmación e intenta de nuevo.
             </p>
           ) : null}
+        </form>
+        <form action={signOut}>
+          <button type="submit" className={`${btnGhost} w-full`}>
+            Cerrar sesión
+          </button>
         </form>
       </div>
     </PageShell>
