@@ -84,6 +84,7 @@ export function baseNotes(opts: {
     const minutes = Math.floor((opts.now - opts.latest.ts) / MINUTE_MS);
     if (minutes > 30) notes.push(NOTES.staleData(minutes));
   }
+  if (opts.sync.status === "revoked") notes.push(NOTES.carelinkDisconnected);
   if (opts.sync.status === "needs_relogin") notes.push(NOTES.needsRelogin);
   if (opts.sync.status === "error") notes.push(NOTES.syncError);
   return notes;

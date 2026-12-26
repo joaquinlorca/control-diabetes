@@ -19,6 +19,19 @@ export const TOOL_SAFETY =
   "si la persona lo pide, explica que eso lo define su equipo médico y ofrece preparar preguntas para la consulta. " +
   "Sí puedes sugerir gramos de carbohidratos para ingresar en la bomba. No es un sistema de alertas.";
 
+/**
+ * How a person links their CareLink account (ADR-0025). Shared by the
+ * not-linked note and the conectar_mi_bomba prompt. Never includes the
+ * person's CareLink username: they type it on /conectar, not in the chat.
+ */
+export const CARELINK_LINK_STEPS = [
+  "1) En la página del conector, en /conectar (con la misma cuenta con la que autorizó a Claude), escribe su nombre de usuario de CareLink. Es el nombre de usuario, no el correo: si entra a CareLink con el correo y no lo conoce, puede recuperarlo con «¿Ha olvidado su nombre de usuario?» en la pantalla de inicio de sesión de CareLink.",
+  "2) Glico le envía una solicitud de seguimiento desde un correo de Glico, que es una cuenta de cuidador de Glico. Las solicitudes se envían en tandas, normalmente en menos de 24 h; mientras tanto /conectar muestra que está en cola y después que la solicitud fue enviada.",
+  "3) Aprueba esa solicitud en la app MiniMed Mobile; /conectar muestra cómo hacerlo.",
+  "4) Glico detecta la aprobación solo y empieza a sincronizar en unos minutos. No hay que hacer nada más.",
+  "La solicitud vence a los 14 días: si vence, puede volver a pedirla en /conectar. No le pidas que escriba su nombre de usuario en el chat: va solo en /conectar.",
+].join(" ");
+
 export const SERVER_INSTRUCTIONS = [
   "Conector con los datos de CareLink de una persona con diabetes tipo 1 que usa una bomba Medtronic MiniMed 780G con SmartGuard. Es de solo lectura sobre la bomba y CareLink; lo único que escribe son anotaciones propias de la persona (comidas y etiquetas de contexto) y sus preferencias de recordatorio (cada cuántos días cambia el set).",
   "Responde en el idioma de la persona (normalmente español) y explica las métricas en lenguaje simple, sin culpa ni juicios.",
@@ -31,6 +44,7 @@ export const SERVER_INSTRUCTIONS = [
   "Cada métrica indica su origen: carelink (calculada por CareLink) o calculated (calculada por este servicio). Revisa coverage y freshness antes de sacar conclusiones y menciona cuando los datos son parciales o antiguos. Los patrones necesitan n >= 5: con menos, di que no hay datos suficientes.",
   "Para revisiones periódicas, rutinas o el resumen de la mañana (por ejemplo, desde Claude Duet), usa get_highlights: devuelve solo lo nuevo y cada novedad una sola vez. Si viene vacío, no inventes novedades.",
   "Para recordar el cambio de set (cánula), el servicio necesita saber cada cuántos días lo cambia la persona: si una nota lo pide, pregúntaselo y guárdalo con set_reminder_preferences. No lo supongas.",
+  "Si una nota dice que todavía no hay lecturas porque la cuenta de CareLink no está conectada, ayuda a la persona a conectar su bomba con los pasos de esa nota, de a uno y preguntando en cuál va. No le pidas su nombre de usuario de CareLink en el chat.",
   "Para preguntas sobre ahora, usa get_current_status; para un día, get_day_overview; para varios días, get_glucose_summary o get_weekly_report; para comparar, compare_periods; para la forma típica del día, get_agp; para tendencias, find_patterns.",
 ].join("\n");
 
@@ -39,7 +53,13 @@ export const NOTES = {
     `Cobertura de datos baja (${pct} % de las lecturas posibles): interpreta las métricas con cautela.`,
   noData: "No hay lecturas del sensor en esta ventana.",
   notLinked:
-    "Todavía no hay lecturas. Si aún no conectas tu cuenta de CareLink, hazlo en la página del conector, en /conectar; si ya la conectaste, la primera sincronización puede tardar unos minutos.",
+    "Todavía no hay lecturas: la cuenta de CareLink aún no está conectada o la primera sincronización todavía no termina (puede tardar unos minutos). " +
+    "Si la persona aún no conecta su bomba, guíala con estos pasos, de a uno: " +
+    CARELINK_LINK_STEPS,
+  carelinkDisconnected:
+    "La persona desconectó su cuenta de CareLink desde Mi cuenta: no llegan datos nuevos y lo que se muestra es lo guardado hasta entonces. " +
+    "Si quiere volver a conectarla, guíala con estos pasos, de a uno: " +
+    CARELINK_LINK_STEPS,
   staleData: (minutes: number) => `El último dato del sensor es de hace ${minutes} min.`,
   needsRelogin:
     "La conexión con CareLink necesita un nuevo inicio de sesión del administrador; los datos pueden estar desactualizados.",

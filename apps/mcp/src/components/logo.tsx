@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { LogoLink } from "./logo-link";
 import { useId } from "react";
 
 /**
@@ -54,9 +54,9 @@ export function LogoMark({ className = "h-7 w-7" }: { className?: string }) {
 
 export function Logo() {
   return (
-    <Link href="/" className="group inline-flex items-center gap-2.5" aria-label="Inicio">
+    <LogoLink>
       <LogoMark className="h-7 w-7 transition-transform duration-500 group-hover:rotate-[-8deg]" />
       <span className="font-mono text-[15px] font-medium tracking-tight">glico</span>
-    </Link>
+    </LogoLink>
   );
 }

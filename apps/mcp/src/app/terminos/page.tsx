@@ -24,18 +24,24 @@ export default function Terms() {
   return (
     <>
       <SiteHeader />
-      <div className="relative overflow-hidden">
+      <div className="relative overflow-x-clip">
         <div className="bg-grid pointer-events-none absolute inset-0 -z-10" />
         <div className="pointer-events-none absolute left-1/2 top-[-14rem] -z-10 h-[30rem] w-[50rem] -translate-x-1/2 rounded-full bg-accent-deep/25 blur-[130px]" />
-        <main className="mx-auto grid max-w-6xl gap-12 px-4 py-16 sm:px-6 sm:py-24 lg:grid-cols-[14rem_1fr]">
-          <aside className="lg:sticky lg:top-28 lg:self-start">
-            <p className="font-mono text-xs uppercase tracking-[0.2em] text-accent">Legal</p>
-            <nav aria-label="Secciones" className="mt-4 flex flex-wrap gap-2 lg:flex-col lg:gap-1">
+        <main className="mx-auto grid max-w-6xl gap-8 px-4 py-10 sm:px-6 sm:py-24 lg:grid-cols-[14rem_1fr] lg:items-start lg:gap-12">
+          {/* Sticky index: a scrollable pill bar under the header on mobile, a column on desktop. */}
+          <aside className="sticky top-16 z-30 -mx-4 min-w-0 border-b border-line/60 bg-canvas/85 px-4 py-3 backdrop-blur-xl sm:-mx-6 sm:px-6 lg:top-28 lg:mx-0 lg:border-0 lg:bg-transparent lg:p-0 lg:backdrop-blur-none">
+            <p className="hidden font-mono text-xs uppercase tracking-[0.2em] text-accent lg:block">
+              Legal
+            </p>
+            <nav
+              aria-label="Secciones"
+              className="flex gap-2 overflow-x-auto [scrollbar-width:none] lg:mt-4 lg:flex-col lg:gap-1 lg:overflow-visible"
+            >
               {TOC.map((t) => (
                 <a
                   key={t.id}
                   href={`#${t.id}`}
-                  className="rounded-lg border border-line px-3 py-1.5 text-sm text-muted transition hover:border-accent/40 hover:text-fg lg:border-transparent"
+                  className="shrink-0 whitespace-nowrap rounded-lg border border-line px-3 py-1.5 text-sm text-muted transition hover:border-accent/40 hover:text-fg lg:border-transparent"
                 >
                   {t.label}
                 </a>
@@ -43,18 +49,18 @@ export default function Terms() {
             </nav>
           </aside>
 
-          <article className="doc max-w-3xl animate-fade-up">
+          <article className="doc min-w-0 max-w-3xl break-words animate-fade-up">
             <h1 className="text-4xl font-semibold tracking-tight sm:text-5xl">
               Términos y privacidad
             </h1>
             <p>Última actualización: 17 de diciembre de 2026.</p>
             <p>
-              Glico es un proyecto independiente y de código abierto, en fase personal. No tiene
-              relación con Medtronic, CareLink, Anthropic ni Google. Es un proyecto{" "}
+              Glico es un proyecto independiente y de código abierto. No tiene relación con
+              Medtronic, CareLink, Anthropic ni Google. Es un proyecto{" "}
               <strong>experimental y no comercial</strong>.
             </p>
 
-            <h2 id="terminos" className="scroll-mt-28">
+            <h2 id="terminos" className="scroll-mt-36 lg:scroll-mt-28">
               Términos de uso
             </h2>
             <h3>Qué es</h3>
@@ -91,7 +97,7 @@ export default function Terms() {
               <li>Es un proyecto experimental y no comercial; puede cambiar o cerrar sin aviso.</li>
             </ul>
 
-            <h2 id="privacidad" className="scroll-mt-28">
+            <h2 id="privacidad" className="scroll-mt-36 lg:scroll-mt-28">
               Privacidad
             </h2>
             <p>
@@ -129,7 +135,7 @@ export default function Terms() {
               </li>
             </ul>
 
-            <h2 id="responsable" className="scroll-mt-28">
+            <h2 id="responsable" className="scroll-mt-36 lg:scroll-mt-28">
               Responsable y finalidad
             </h2>
             <p>
@@ -153,7 +159,7 @@ export default function Terms() {
               </li>
             </ul>
 
-            <h2 id="transferencias" className="scroll-mt-28">
+            <h2 id="transferencias" className="scroll-mt-36 lg:scroll-mt-28">
               Encargados y transferencias internacionales
             </h2>
             <p>Para operar el servicio usamos proveedores que tratan datos por encargo nuestro:</p>
@@ -182,7 +188,7 @@ export default function Terms() {
               aceptas estas transferencias.
             </p>
 
-            <h2 id="derechos" className="scroll-mt-28">
+            <h2 id="derechos" className="scroll-mt-36 lg:scroll-mt-28">
               Tus derechos
             </h2>
             <p>
@@ -205,7 +211,7 @@ export default function Terms() {
               </li>
             </ul>
 
-            <h2 id="demo" className="scroll-mt-28">
+            <h2 id="demo" className="scroll-mt-36 lg:scroll-mt-28">
               Demo pública
             </h2>
             <p>
@@ -240,7 +246,7 @@ export default function Terms() {
               </li>
             </ul>
 
-            <h2 id="contacto" className="scroll-mt-28">
+            <h2 id="contacto" className="scroll-mt-36 lg:scroll-mt-28">
               Contacto
             </h2>
             <p>

@@ -50,7 +50,7 @@ export default async function Account({
           <div>
             <div className="font-medium">Conexión con CareLink</div>
             <div className="mt-0.5 text-sm text-muted">
-              Conecta tu cuenta de CareLink o revisa el estado.
+              Conecta, revisa el estado o desconecta tu cuenta de CareLink.
             </div>
           </div>
           <span className="text-accent" aria-hidden="true">

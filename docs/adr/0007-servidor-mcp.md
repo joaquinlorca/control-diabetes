@@ -39,6 +39,7 @@
 - **Etapa 3:** se suman tools de anotaciones (ADR-0013), `get_meal_response`, `find_similar_meals`, `get_agp`, `get_weekly_report` y `find_patterns`.
 - **Etapa 4:** se suma `get_highlights` (ADR-0014) y el prompt "Revisión de la mañana" (`revision_de_la_manana`).
 - **Prompts MCP en español:** "¿Cómo estuvo mi día?", "Compara semanas" y "Prepárame para el médico".
+- **Onboarding (2026-12-26, ADR-0025):** se suma el prompt "Conectar mi bomba" (`conectar_mi_bomba`). Si la cuenta de CareLink aún no está conectada, la nota `notLinked` de las tools y las instrucciones del servidor llevan los pasos para vincularla. Nunca incluyen el nombre de usuario de CareLink: la persona lo escribe en `/conectar`, no en el chat.
 - **Las descripciones de las tools son parte del producto:** deben estar escritas para que un agente como Duet sepa cuándo llamarlas, y deben recordar que nunca se sugieren dosis.
 
 ## Implementación (2026-12-13, Etapa 2)

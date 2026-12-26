@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import Link from "next/link";
 import { PageShell } from "@/components/page-shell";
 import {
+  btnDanger,
   btnGhost,
   btnPrimary,
   card,
@@ -13,7 +14,7 @@ import {
   noticeInfo,
   noticeOk,
 } from "@/components/ui";
-import { CONTACT_EMAIL, hasCurrentConsent } from "@/lib/consent";
+import { hasCurrentConsent } from "@/lib/consent";
 import { errorMessage, parseStatus, rpcErrorCode, validateUsername } from "@/lib/onboarding";
 import { supabaseServer } from "@/lib/supabase/server";
 
@@ -37,6 +38,33 @@ async function cancel() {
 }
 
 /** Screenshots are optional: a missing file just hides the image. */
+async function disconnect() {
+  "use server";
+  const supabase = await supabaseServer();
+  const { error } = await supabase.rpc("disconnect_my_carelink");
+  if (error) redirect("/conectar?e=disconnect_failed");
+  redirect("/conectar?ok=desconectado");
+}
+
+/** Stops the CareLink connection (ADR-0026). Synced data is kept; deleting it is in Mi cuenta. */
+function DisconnectForm({ sent }: { sent?: boolean }) {
+  return (
+    <form action={disconnect} className={`${card} space-y-3 p-5`}>
+      <h2 className="font-medium">{sent ? "Cancelar la solicitud" : "Desconectar CareLink"}</h2>
+      <p className="text-sm leading-relaxed text-muted">
+        {sent
+          ? "Dejamos de esperar tu aprobación y retiramos la solicitud."
+          : "Glico deja de recibir datos nuevos de tu bomba y deja de seguir tu cuenta de CareLink."}{" "}
+        Los datos ya guardados se mantienen; para borrarlos, borra tu cuenta en Mi cuenta. Puedes
+        volver a conectarte cuando quieras.
+      </p>
+      <button type="submit" className={`${btnDanger} w-full`}>
+        {sent ? "Cancelar solicitud" : "Desconectar CareLink"}
+      </button>
+    </form>
+  );
+}
+
 function hasImage(name: string): boolean {
   return existsSync(join(process.cwd(), "public", "onboarding", name));
 }
@@ -158,9 +186,10 @@ export default async function Connect({
             </Step>
           </ol>
           <p className="text-xs leading-relaxed text-faint">
-            Si escribiste mal tu usuario de CareLink, escríbenos a {CONTACT_EMAIL} o espera: la
-            solicitud vence sola en 14 días y podrás enviarla de nuevo.
+            Si escribiste mal tu usuario de CareLink, cancela la solicitud y envíala de nuevo. Si no
+            la apruebas, vence sola en 14 días.
           </p>
+          <DisconnectForm sent />
         </div>
       );
       break;
@@ -181,6 +210,7 @@ export default async function Connect({
               </code>
             </Step>
           </ol>
+          <DisconnectForm />
         </div>
       );
       break;
@@ -188,6 +218,9 @@ export default async function Connect({
     default:
       body = (
         <div className="space-y-4">
+          {params.ok === "desconectado" ? (
+            <p className={noticeOk}>Listo: desconectamos tu cuenta de CareLink.</p>
+          ) : null}
           {st.status === "expired" ? (
             <p className={noticeInfo}>
               La solicitud anterior venció sin aprobarse. Puedes enviarla de nuevo.
