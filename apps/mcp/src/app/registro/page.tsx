@@ -20,6 +20,7 @@ const SIGNUP_ERRORS: Record<string, string> = {
   long: "La contraseña es demasiado larga (máximo 72 caracteres).",
   mismatch: "Las contraseñas no coinciden.",
   weak: "Esa contraseña es muy débil. Prueba con una más larga o distinta.",
+  exists: "Ya hay una cuenta con ese correo. Inicia sesión o recupera tu contraseña.",
   captcha: "Completa la verificación e intenta de nuevo.",
   send: "No pudimos crear la cuenta. Espera un momento e intenta de nuevo.",
 };
@@ -38,10 +39,11 @@ async function signUp(formData: FormData) {
   if (turnstileSiteKey() && !captchaToken) redirect(withError(back, "captcha"));
   await rememberNext(next);
   const supabase = await supabaseServer();
-  // Open sign-up (ADR-0025) with email confirmation. For an email that already
-  // has an account Supabase answers the same way, so nothing is revealed.
-  // Never log the email.
-  const { error } = await supabase.auth.signUp({
+  // Open sign-up (ADR-0025). For now without email confirmation (ADR-0006,
+  // update 2026-12-26): Supabase returns a session and the user goes straight
+  // on. If confirmation is turned on later, there is no session and the user is
+  // told to check the inbox. Never log the email.
+  const { data, error } = await supabase.auth.signUp({
     email,
     password,
     options: {
@@ -55,8 +57,15 @@ async function signUp(formData: FormData) {
         ? "weak"
         : error.code === "captcha_failed"
           ? "captcha"
-          : "send";
+          : error.code === "user_already_exists"
+            ? "exists"
+            : "send";
     redirect(withError(back, code));
+  }
+  if (data.session) {
+    await rememberNext(null);
+    // The consent page forwards to `next` once the current version is accepted.
+    redirect(withNext("/consentimiento", next));
   }
   redirect("/registro?enviado=1");
 }
@@ -74,7 +83,7 @@ export default async function SignUp({
       back={{ href: withNext("/login", next), label: "Iniciar sesión" }}
       eyebrow="Cuenta"
       title="Crear cuenta"
-      intro="Con tu correo y una contraseña. Te enviaremos un enlace para confirmar el correo."
+      intro="Con tu correo y una contraseña."
     >
       {params.enviado ? (
         <div className={`${noticeOk} space-y-2`}>

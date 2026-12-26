@@ -12,8 +12,7 @@ const LOGIN_ERRORS: Record<string, string> = {
   fields: "Escribe tu correo y tu contraseña.",
   captcha: "Completa la verificación e intenta de nuevo.",
   credentials: "Correo o contraseña incorrectos.",
-  unconfirmed:
-    "Primero confirma tu correo con el enlace que te enviamos. Si no te llegó, regístrate de nuevo con el mismo correo para reenviarlo.",
+  unconfirmed: "Primero confirma tu correo con el enlace que te enviamos.",
   link: "El enlace no es válido o ya expiró. Intenta de nuevo.",
   send: "No pudimos iniciar sesión. Espera un momento e intenta de nuevo.",
 };

@@ -1,7 +1,11 @@
 # Correos de Supabase Auth (registro con contraseña)
 
-Desde 2026-12-26 la web usa **correo + contraseña** con confirmación por correo
-(ADR-0006, actualización 2026-12-26). Supabase manda estos correos:
+Desde 2026-12-26 la web usa **correo + contraseña** (ADR-0006, actualización
+2026-12-26). **Por ahora sin verificación de correo:** el registro deja la cuenta
+activa al tiro. Para activarla más adelante, con SMTP propio: poner
+`enable_confirmations = true` en `config.toml` y correr el script de abajo.
+
+Supabase manda estos correos (la confirmación solo cuando se active):
 
 | Plantilla | Cuándo | Enlace |
 |---|---|---|
@@ -41,6 +45,7 @@ SUPABASE_ACCESS_TOKEN=... python3 packages/db/scripts/push_auth_emails.py \
   --project jhyevoxzpqtuudrqwwtv --enable-signup
 ```
 
-Sube todas las plantillas, el mínimo de contraseña (8) y exige confirmar el
-correo. `--enable-signup` abre el registro. Hacerlo **después** de desplegar la
+Sube todas las plantillas, el mínimo de contraseña (8) y la opción de confirmar
+el correo según `enable_confirmations`. `--enable-signup` abre el registro. Sin
+SMTP propio, usar `--templates ""` (el plan Free rechaza subir plantillas). Hacerlo **después** de desplegar la
 web que tiene `/auth/confirm`; antes, los enlaces nuevos darían 404.
