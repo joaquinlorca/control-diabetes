@@ -200,6 +200,7 @@ export default async function Connect({
 
   return (
     <PageShell
+      back={{ href: "/cuenta", label: "Mi cuenta" }}
       eyebrow="Cuenta"
       title="Conectar CareLink"
       intro="Solo lectura: nunca pedimos tu contraseña de CareLink."

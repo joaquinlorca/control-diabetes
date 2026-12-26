@@ -31,7 +31,7 @@ Verificado en la documentación de Supabase (OAuth 2.1 Server, beta) y en `@supa
 - **Endpoints:** autorización `/auth/v1/oauth/authorize`, token `/auth/v1/oauth/token`, JWKS `/auth/v1/.well-known/jwks.json` y discovery RFC 8414 en `/.well-known/oauth-authorization-server/auth/v1`. El issuer es `https://<ref>.supabase.co/auth/v1`.
 - **Access token:** es un JWT normal de Supabase (`aud = authenticated`, `role = authenticated`, `sub` = usuario) con un claim extra, `client_id`. Tiene el mismo acceso que una sesión: RLS es lo que limita.
 - **Llaves de firma:** el proyecto ya firma con ES256 (JWKS público verificado). El MCP valida localmente con `jose`, sin el secreto JWT.
-- **API de la página de consentimiento:** `supabase.auth.oauth.getAuthorizationDetails / approveAuthorization / denyAuthorization`. Para `/conexiones`: `listGrants / revokeGrant`.
+- **API de la página de consentimiento:** `supabase.auth.oauth.getAuthorizationDetails / approveAuthorization / denyAuthorization`. Para `/conexiones`: `listGrants / revokeGrant`. Como el access token es un JWT que sigue siendo válido hasta que expira, `/api/mcp` además consulta `GET /auth/v1/user` en cada llamada: tras revocar, la sesión ya no existe y la siguiente llamada recibe 401 (actualización 2026-12-26).
 - **Scopes:** solo `openid`, `email`, `profile` y `phone`. No hay scopes propios, así que el permiso efectivo lo dan RLS y las tools de solo lectura.
 
 Decisiones de implementación:

@@ -6,13 +6,15 @@ const ISSUER = "https://example-ref.supabase.co/auth/v1";
 let verify: ReturnType<typeof makeVerifier>;
 let privateKey: CryptoKey;
 let otherKey: CryptoKey;
+let jwks: ReturnType<typeof createLocalJWKSet>;
 
 beforeAll(async () => {
   const pair = await generateKeyPair("ES256");
   privateKey = pair.privateKey;
   otherKey = (await generateKeyPair("ES256")).privateKey;
   const jwk = { ...(await exportJWK(pair.publicKey)), kid: "k1", alg: "ES256" };
-  verify = makeVerifier({ issuer: ISSUER, jwks: createLocalJWKSet({ keys: [jwk] }) });
+  jwks = createLocalJWKSet({ keys: [jwk] });
+  verify = makeVerifier({ issuer: ISSUER, jwks, sessionAlive: async () => true });
 });
 
 function token(
@@ -53,5 +55,29 @@ describe("verifyAccessToken (synthetic keys)", () => {
     expect(await verify(await token({ ...base, is_anonymous: true }))).toBeUndefined();
     expect(await verify(undefined)).toBeUndefined();
     expect(await verify("not-a-jwt")).toBeUndefined();
+  });
+});
+
+describe("revoked connections", () => {
+  it("rejects a valid token whose session was revoked in /conexiones", async () => {
+    const revoked = makeVerifier({ issuer: ISSUER, jwks, sessionAlive: async () => false });
+    expect(await revoked(await token({ client_id: "client-1" }))).toBeUndefined();
+  });
+
+  it("only asks Supabase about tokens that already passed local checks", async () => {
+    const seen: string[] = [];
+    const v = makeVerifier({
+      issuer: ISSUER,
+      jwks,
+      sessionAlive: async (t) => {
+        seen.push(t);
+        return true;
+      },
+    });
+    const good = await token({ client_id: "client-1" });
+    expect(await v(good)).toBeDefined();
+    expect(await v(await token({}))).toBeUndefined();
+    expect(await v(await token({ client_id: "client-1" }, { key: otherKey }))).toBeUndefined();
+    expect(seen).toEqual([good]);
   });
 });
